@@ -39,7 +39,7 @@ Etsy accepts digital downloads. Your listing's file would be a short PDF made fr
 - **Name:** "Movie Shelf" is a placeholder. Search Etsy, both app stores and the USPTO trademark database before you choose a final name.
 - **Etsy's rules:** read Etsy's current policy on digital items and make sure the listing describes exactly what the buyer gets, which is a link to a web app plus instructions.
 - **Your job:** if you're employed, check your employer's policy on outside business.
-- **Privacy:** state it in the listing. Suggested wording: *"Your collection is stored only on your device and is never uploaded. The optional AI feature sends case photos and movie titles to Anthropic using your own API key."*
+- **Privacy:** state it in the listing. Suggested wording: *"Your collection is stored only on your device and is never uploaded. To fill in movie details, the app looks up titles and cast names on Wikidata, a free public database. The optional AI feature sends case photos and movie titles to Anthropic using your own API key."*
 
 ## 4. Renaming or rebranding
 
@@ -60,6 +60,7 @@ Upload the changed files, then change `VERSION` in `sw.js` (for example to `movi
 
 - **Barcode:** the live camera reads UPC and EAN codes on the phone. The barcode is used to spot duplicates; there's no online lookup.
 - **Reading the case:** the text reader runs on the phone. A **spine** photo gives the title, since spines use plain lettering. A **back cover** photo gives runtime, aspect ratio, color or black-and-white, formats, edition, director, cast and copyright year. A **front cover** photo never sets the title by itself: cover titles are often stylized lettering the reader can't read, and the biggest clean words are often the stars' names, so the app shows what it found as choices to tap. It works best on clear, evenly lit photos. Buyers should check the results, and every field can be edited.
+- **Movie details from Wikidata (free):** once the app knows the title, or the stars and director from the back cover's credits, it looks up the film on Wikidata and offers matches. One tap fills in the year, director, cast, runtime, color and, where known, aspect ratio. Typing a title shows suggestions as you type, and Settings → Fill in missing details updates movies already saved. Wikidata's data is public domain (CC0), so commercial use is allowed and no key or account is needed. The lookup runs from the buyer's phone and sends only the title or names being looked up. Buyers can turn it off in Settings.
 - **Optional AI fill-in:** under Settings, a buyer can paste their own Anthropic API key. Case photos then go to Claude, which identifies the movie and fills in every field, including details that aren't printed on the case. Anthropic bills the buyer's account directly, so it costs you nothing. The model name is `AI_MODEL` in `index.html`. Check that it is still a current model before each release.
 - **Sharing the wishlist:** this uses the phone's share button, so it can go by Messages, email or anything else.
 - **Backup:** Settings → Save backup file exports everything as a `.json` file, and Restore from file reads it back. This is how buyers move to a new phone.

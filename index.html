@@ -124,6 +124,10 @@ h1 { font: 700 30px/1 var(--display); letter-spacing: .02em; text-transform: upp
 .photos input, .fileinput { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .thumbs { display: flex; gap: 8px; flex-wrap: wrap; }
 .thumbs img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.matches { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.matches[hidden] { display: none; }
+.match { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+.match b { font-weight: 600; } .match span { color: var(--muted); font-size: 12px; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 14px; border-radius: 10px; font-size: 14px; z-index: 30; display: none; max-width: calc(100% - 32px); }
@@ -381,8 +385,9 @@ function movieForm(info, kind) {
   f.prio = el("select", { id: "f-prio" }, el("option", { value: "nice" }, "Nice to have"), el("option", { value: "must" }, "Must have"));
   f.formats = formatPicker();
   const field = (id, label, ctl) => el("div", { class: "field" }, el("label", { for: id }, label), ctl);
+  const matchBox = el("div", { class: "matches", hidden: true });
   const node = el("div", { style: "display:flex;flex-direction:column;gap:12px" },
-    field("f-title", "Title", f.title),
+    el("div", { class: "field" }, el("label", { for: "f-title" }, "Title"), f.title, matchBox),
     el("div", { class: "two" }, field("f-year", "Year", f.year), field("f-upc", "Barcode (UPC)", f.upc)),
     el("div", { class: "field" }, el("span", { class: "lbl" }, kind === "wishlist" ? "Format wanted" : "Format (every disc in the case)"), f.formats),
     el("div", { class: "two" }, field("f-runtime", "Runtime (min)", f.runtime), field("f-aspect", "Aspect ratio", f.aspect)),
@@ -399,6 +404,32 @@ function movieForm(info, kind) {
     if (force && d.priority) f.prio.value = d.priority;
   }
   fill(info, true);
+  let matchToken = 0;
+  function showMatches(list, heading) {
+    matchBox.textContent = ""; matchBox.hidden = !list || !list.length; if (matchBox.hidden) return;
+    matchBox.append(el("div", { class: "small", text: heading || "Matching movies" }));
+    for (const m of list) matchBox.append(el("button", { type: "button", class: "match", onclick: () => pickMatch(m) },
+      el("b", { text: m.label }), m.desc ? el("span", { text: m.desc }) : null));
+  }
+  async function pickMatch(m) {
+    const t = ++matchToken; matchBox.textContent = ""; matchBox.append(el("div", { class: "status" }, el("div", { class: "spin" }), el("span", { text: `Getting details for ${m.label}…` })));
+    try {
+      const d = await filmDetails(m.id); if (t !== matchToken) return;
+      matchBox.hidden = true; matchBox.textContent = "";
+      if (d) { fill({ ...d, title: null }); if (d.title) { f.title.value = d.title; delete f.title.dataset.auto; } }
+      if (onPicked) onPicked(d);
+      toast(d ? "Filled in empty fields from Wikidata." : "Couldn't get details for that one.");
+    } catch (e) { if (t === matchToken) { matchBox.hidden = true; toast("Couldn't reach Wikidata. Check your connection."); } }
+  }
+  let onPicked = null, typeTimer = null;
+  f.title.addEventListener("input", () => {
+    clearTimeout(typeTimer); const q = f.title.value.trim();
+    if (q.length < 3 || !lookupOn()) { showMatches([]); return; }
+    typeTimer = setTimeout(async () => {
+      const t = ++matchToken;
+      try { const r = await searchFilms(q); if (t === matchToken && f.title.value.trim() === q) showMatches(r.slice(0, 5), "Tap a match to fill in the details"); } catch (e) {}
+    }, 450);
+  });
   const read = () => ({
     title: f.title.value.trim(), year: f.year.value ? Number(f.year.value) : null, upc: normUpc(f.upc.value) || null,
     runtime: f.runtime.value ? Math.round(Number(f.runtime.value)) || null : null, aspect: f.aspect.value.trim() || null,
@@ -406,7 +437,7 @@ function movieForm(info, kind) {
     cast: f.cast.value.split(/[,\n]/).map((n) => n.trim()).filter(Boolean).slice(0, 12), notes: f.notes.value.trim() || null,
     priority: f.prio.value, formats: f.formats.get()
   });
-  return { node, read, fill, focus: () => f.title.focus() };
+  return { node, read, fill, focus: () => f.title.focus(), showMatches, onPicked: (fn) => { onPicked = fn; } };
 }
 
 function clean(d, kind, prev) {
@@ -731,6 +762,102 @@ function parseCaseText(text) {
   return out;
 }
 
+/* ---------- free movie details from Wikidata (public-domain data, no key, called from the phone) ---------- */
+const WD_API = "https://www.wikidata.org/w/api.php";
+const WD_HEADERS = { "Api-User-Agent": "MovieShelf/1.0 (https://lewolfe1013-code.github.io/movie-shelf/)" };
+const WD_FILM_TYPES = "P31=Q11424|P31=Q24869|P31=Q202866|P31=Q29168811";   // film, feature film, animated film, animated feature film
+const WD_BW = "Q838368", WD_COLOR = "Q22006653";
+const lookupOn = () => S.settings.lookupOn !== false && navigator.onLine;
+const wdCache = new Map();
+async function wdGet(params) {
+  const u = WD_API + "?" + new URLSearchParams({ ...params, format: "json", origin: "*" });
+  if (wdCache.has(u)) return wdCache.get(u);
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 9000);
+  try {
+    const r = await fetch(u, { headers: WD_HEADERS, signal: ctrl.signal });
+    if (!r.ok) throw new Error("wikidata " + r.status);
+    const j = await r.json(); wdCache.set(u, j); return j;
+  } finally { clearTimeout(t); }
+}
+const FILM_DESC = /\b(film|movie)\b/i;
+const NOT_FILM = /\b(television|tv series|tv film series|episode|soundtrack|song|single|novel|album|video game|book|short story|play|musical|franchise|series of|character)\b/i;
+const yearOf = (d) => { const m = String(d || "").match(/\b(18|19|20)\d{2}\b/); return m ? +m[0] : null; };
+async function searchFilms(title) {
+  if (!title || title.length < 2) return [];
+  const j = await wdGet({ action: "wbsearchentities", search: title, language: "en", uselang: "en", type: "item", limit: "20" });
+  return (j.search || []).filter((r) => FILM_DESC.test(r.description || "") && !NOT_FILM.test(r.description || ""))
+    .map((r) => ({ id: r.id, label: r.label || r.id, desc: r.description || "", year: yearOf(r.description) }));
+}
+async function findPerson(name) {
+  const j = await wdGet({ action: "wbsearchentities", search: name, language: "en", uselang: "en", type: "item", limit: "8" });
+  const hit = (j.search || []).find((r) => /\b(actor|actress|director|filmmaker|comedian|performer|entertainer|singer|screenwriter|producer)\b/i.test(r.description || ""));
+  return hit ? hit.id : null;
+}
+async function labelsFor(ids) {
+  const out = {}; ids = [...new Set(ids)].filter(Boolean);
+  for (let i = 0; i < ids.length; i += 50) {
+    const j = await wdGet({ action: "wbgetentities", ids: ids.slice(i, i + 50).join("|"), props: "labels|descriptions", languages: "en" });
+    for (const [id, e] of Object.entries(j.entities || {})) out[id] = { label: e.labels && e.labels.en ? e.labels.en.value : "", desc: e.descriptions && e.descriptions.en ? e.descriptions.en.value : "" };
+  }
+  return out;
+}
+/* Films whose cast or director include every one of these people. */
+async function filmsWithPeople(people) {
+  const ids = [];
+  for (const p of people.slice(0, 3)) { const id = await findPerson(p.name); if (id) ids.push(`haswbstatement:${p.role === "director" ? "P57" : "P161"}=${id}`); }
+  if (ids.length < (people.length > 1 ? 2 : 1)) return [];
+  const j = await wdGet({ action: "query", list: "search", srsearch: ids.join(" ") + " haswbstatement:" + WD_FILM_TYPES, srnamespace: "0", srlimit: "8" });
+  const qids = (j.query && j.query.search || []).map((r) => r.title).filter((t) => /^Q\d+$/.test(t));
+  const lab = await labelsFor(qids);
+  return qids.map((id) => ({ id, label: (lab[id] && lab[id].label) || id, desc: (lab[id] && lab[id].desc) || "", year: yearOf(lab[id] && lab[id].desc) }));
+}
+const claimVals = (e, p) => ((e.claims && e.claims[p]) || []).filter((c) => c.rank !== "deprecated" && c.mainsnak && c.mainsnak.datavalue).map((c) => c.mainsnak.datavalue.value);
+async function filmDetails(id) {
+  const j = await wdGet({ action: "wbgetentities", ids: id, props: "labels|claims", languages: "en" });
+  const e = j.entities && j.entities[id]; if (!e) return null;
+  const dirIds = claimVals(e, "P57").map((v) => v.id).slice(0, 3);
+  const castIds = claimVals(e, "P161").map((v) => v.id).slice(0, 8);
+  const colorIds = claimVals(e, "P462").map((v) => v.id);
+  const arIds = claimVals(e, "P2061").map((v) => v.id).filter(Boolean);
+  const lab = await labelsFor([...dirIds, ...castIds, ...arIds]);
+  const years = claimVals(e, "P577").map((v) => yearOf(v.time)).filter(Boolean);
+  let runtime = null;
+  for (const v of claimVals(e, "P2047")) {
+    const amt = parseFloat(v.amount); const unit = String(v.unit || "");
+    const min = /Q7727$/.test(unit) ? amt : /Q25235$/.test(unit) ? amt * 60 : /Q11574$/.test(unit) ? amt / 60 : null;
+    if (min && min >= 20 && min <= 600) { runtime = Math.round(min); break; }
+  }
+  let aspect = null;
+  for (const a of arIds) { const m = String((lab[a] && lab[a].label) || "").match(/([12])[.,](\d{1,2})\s*:\s*1/); if (m) { aspect = `${m[1]}.${m[2].padEnd(2, "0")}:1`; break; } }
+  const bw = colorIds.includes(WD_BW), col = colorIds.includes(WD_COLOR);
+  const name = (x) => (lab[x] && lab[x].label) || null;
+  return { title: e.labels && e.labels.en ? e.labels.en.value : null, year: years.length ? Math.min(...years) : null, runtime, aspect,
+    color: bw && col ? "mixed" : bw ? "bw" : col ? "color" : null,
+    director: dirIds.map(name).filter(Boolean).join(" & ") || null, cast: castIds.map(name).filter(Boolean) };
+}
+const looksLikeName = (t) => /^[A-Z][a-zA-Z.'’\-]+(?: [A-Z][a-zA-Z.'’\-]+){1,2}$/.test(t) && !NOISE.test(t);
+/* Best guesses for which film this is, using whatever we know: title, year, director, cast, names seen on the cover. */
+async function identifyFilm({ title, year, director, cast, names }) {
+  const byId = new Map();
+  const add = (list, w) => { for (const f of list) { const p = byId.get(f.id); if (p) p.score += w; else byId.set(f.id, { ...f, score: w }); } };
+  const people = [];
+  if (director) for (const d of director.split(/\s*&\s*/).slice(0, 1)) people.push({ name: d, role: "director" });
+  for (const c of (cast || []).slice(0, 2)) people.push({ name: c, role: "cast" });
+  const coverNames = (names || []).filter(looksLikeName).slice(0, 2);
+  const jobs = [];
+  if (title) jobs.push(searchFilms(title).then((l) => add(l, 2)));
+  if (people.length >= 2) jobs.push(filmsWithPeople(people.slice(0, 2)).then((l) => add(l, 3)));
+  else if (people.length === 1 && !title) jobs.push(filmsWithPeople(people).then((l) => add(l, 1)));
+  if (coverNames.length >= 2) jobs.push(filmsWithPeople(coverNames.map((n) => ({ name: n, role: "cast" }))).then((l) => add(l, 3)));
+  await Promise.allSettled(jobs);
+  const nt = norm(title);
+  for (const f of byId.values()) {
+    if (nt && norm(f.label) === nt) f.score += 2;
+    if (year && f.year) f.score += Math.abs(f.year - year) <= 1 ? 2 : -1;
+  }
+  return [...byId.values()].sort((a, b) => b.score - a.score).slice(0, 5);
+}
+
 /* ---------- optional AI fill-in, paid by the buyer with their own Anthropic key ---------- */
 const aiReady = () => !!(S.settings.aiOn && S.settings.apiKey);
 function aiErrorText(e) {
@@ -792,12 +919,22 @@ function openReview(seed, decoded, firstPhoto) {
     };
     const statusLine = el("div", { class: "status" }); const thumbs = el("div", { class: "thumbs" });
     const setStatus = (txt, spinning) => { statusLine.textContent = ""; if (!txt) return; if (spinning) statusLine.append(el("div", { class: "spin" })); statusLine.append(el("span", { text: txt })); };
-    const photos = []; let queue = Promise.resolve();
+    const photos = []; let queue = Promise.resolve(); let coverNames = [];
+    form.onPicked(() => { refreshMatches(); choices.textContent = ""; setStatus("Filled in from Wikidata. Check it over."); });
+    async function lookup() {
+      if (!lookupOn() || token !== sheetToken) return;
+      const d = form.read();
+      if (!d.title && !(d.cast.length >= 2) && !(d.director && d.cast.length) && coverNames.length < 2) return;
+      try {
+        const list = await identifyFilm({ title: d.title, year: d.year, director: d.director, cast: d.cast, names: coverNames });
+        if (token === sheetToken && list.length) { form.showMatches(list, "Is it one of these? Tap to fill in the details (from Wikidata)"); setStatus(list.length === 1 ? "Found a match. Tap it under the title to fill in the details." : "Found possible matches. Tap the right one under the title."); }
+      } catch (e) {}
+    }
     const choices = el("div", { style: "display:flex;flex-direction:column;gap:6px" });
     function showChoices(cands, prompt) {
       choices.textContent = ""; if (!cands || !cands.length) return;
       const row = el("div", { class: "row" });
-      for (const c of cands) row.append(el("button", { class: "chip", type: "button", onclick: () => { form.fill({ title: c.title }, true); choices.textContent = ""; refreshMatches(); } }, c.title));
+      for (const c of cands) row.append(el("button", { class: "chip", type: "button", onclick: () => { form.fill({ title: c.title }, true); choices.textContent = ""; refreshMatches(); lookup(); } }, c.title));
       choices.append(el("p", { class: "hint", text: prompt }), row);
     }
 
@@ -830,7 +967,7 @@ function openReview(seed, decoded, firstPhoto) {
           const parsed = best ? parseCaseText(best.data.text || "") : {};
           delete parsed.year; delete parsed.cast; delete parsed.director;
           if (cands[0]) parsed.title = cands[0].title;
-          form.fill(parsed); refreshMatches(); showChoices(cands.slice(1, 4), "Not right? Tap the title:");
+          form.fill(parsed); refreshMatches(); showChoices(cands.slice(1, 4), "Not right? Tap the title:"); lookup();
           setStatus(cands[0] ? "Read the title from the spine. Check it over." : "Couldn't read the spine. Try again closer up with even light, or type the title.");
           return;
         }
@@ -854,9 +991,10 @@ function openReview(seed, decoded, firstPhoto) {
         // Cover lettering is often too stylized to read, and the biggest clean words are often the stars' names,
         // so a cover never sets the title by itself: it offers what it found and the person taps the right one.
         const cands = mergeCandidates(lists).slice(0, 5);
+        coverNames = [...new Set([...coverNames, ...mergeCandidates(lists).map((c) => c.title).filter(looksLikeName)])];
         if (!form.read().title) showChoices(cands, cands.length ? "Is the title one of these? Tap it, or type it in." : "");
         if (!form.read().upc && parsed.upcText) parsed.upc = parsed.upcText;
-        form.fill(parsed); refreshMatches();
+        form.fill(parsed); refreshMatches(); lookup();
         const got = ["runtime", "aspect", "color", "director", "cast", "formats"].filter((k) => parsed[k] && (!Array.isArray(parsed[k]) || parsed[k].length));
         setStatus(got.length || cands.length ? (form.read().title ? "Filled in what the case shows. Check it over." : "Filled in what the case shows. For the title, tap a choice, take a photo of the spine, or type it.") : "Couldn't read much from that photo. Try again with more light and the case filling the frame, or type the details.");
       } catch (e) { setStatus("The text reader didn't start. Type the details, or try again."); }
@@ -942,7 +1080,33 @@ function openSettings() {
         }
         toast(`Filled in ${done} ${done === 1 ? "movie" : "movies"}.`);
       } catch (e) { toast(aiErrorText(e)); }
-      bulk.disabled = false; bulk.textContent = "Fill in missing details";
+      bulk.disabled = false; bulk.textContent = "Fill in missing details with AI";
+    } }, "Fill in missing details with AI");
+    const wdOn = el("input", { type: "checkbox", id: "set-wd", checked: S.settings.lookupOn !== false });
+    wdOn.addEventListener("change", () => setSetting("lookupOn", wdOn.checked));
+    const wdRes = el("span", { class: "small" });
+    const wdBulk = el("button", { class: "btn small", type: "button", onclick: async () => {
+      if (!navigator.onLine) { toast("Connect to the internet first."); return; }
+      const todo = [...S.collection.map((m) => ["collection", m]), ...S.wishlist.map((m) => ["wishlist", m])].filter(([, m]) => m.title && (!m.director || !m.runtime || !(m.cast && m.cast.length) || !m.color));
+      if (!todo.length) { toast("Nothing is missing details."); return; }
+      wdBulk.disabled = true; let done = 0, filled = 0, unsure = 0;
+      for (const [kind, m] of todo) {
+        wdRes.textContent = `Checking ${++done} of ${todo.length}…`;
+        try {
+          const list = await searchFilms(m.title);
+          const exact = list.filter((f) => norm(f.label) === norm(m.title));
+          const pick = m.year ? exact.find((f) => f.year && Math.abs(f.year - m.year) <= 1) : (exact.length === 1 ? exact[0] : null);
+          if (!pick) { unsure++; continue; }
+          const d = await filmDetails(pick.id); if (!d) continue;
+          const merged = { ...m }; let changed = false;
+          for (const f of ["year", "director", "runtime", "aspect", "color"]) if (!merged[f] && d[f]) { merged[f] = d[f]; changed = true; }
+          if ((!merged.cast || !merged.cast.length) && d.cast.length) { merged.cast = d.cast; changed = true; }
+          if (changed) { await upsert(kind, merged); filled++; }
+        } catch (e) { wdRes.textContent = "Couldn't reach Wikidata. Try again later."; break; }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      wdBulk.disabled = false;
+      if (!/Couldn't/.test(wdRes.textContent)) wdRes.textContent = `Filled in ${filled}.` + (unsure ? ` ${unsure} need a year or a closer title match. Open them and pick from the suggestions.` : "");
     } }, "Fill in missing details");
     const last = S.settings.lastBackup ? new Date(S.settings.lastBackup).toLocaleDateString() : "never";
     s.append(sheetHead("Settings"),
@@ -951,11 +1115,15 @@ function openSettings() {
         el("p", { class: "hint" }, `Your shelf lives only on this phone. Save a backup file now and then so you don't lose it if the phone is lost or replaced. Last backup: ${last}.`),
         el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: exportBackup }, "Save backup file"),
           el("label", { class: "btn", for: "impFile", style: "cursor:pointer" }, "Restore from file", imp))),
+      el("div", { class: "set" }, el("h3", { text: "Movie details" }),
+        el("label", { class: "switch", for: "set-wd" }, "Look up details online (Wikidata)", wdOn),
+        el("p", { class: "hint" }, "When you add a movie, the app can look up its year, director, cast, runtime and color on Wikidata, a free public database. Only the title or names being looked up are sent; your collection stays on this phone."),
+        el("div", { class: "row" }, wdBulk, wdRes)),
       el("div", { class: "set" }, el("h3", { text: "AI fill-in (optional)" }),
         el("label", { class: "switch", for: "set-ai" }, "Use AI to read cases and fill in details", aiOn),
         aiBox),
       el("div", { class: "set" }, el("h3", { text: "About" }),
-        el("p", { class: "small" }, `${APP_NAME}. Your collection and wishlist are stored on this device and never uploaded. Barcode scanning and text reading run on your phone. Open-source components: ZXing (Apache 2.0), Tesseract.js (Apache 2.0) and Tesseract English data (Apache 2.0); see the licenses folder.`),
+        el("p", { class: "small" }, `${APP_NAME}. Your collection and wishlist are stored on this device and never uploaded. Barcode scanning and text reading run on your phone. Movie details lookups send only the title or names being looked up to Wikidata (public-domain data, CC0). Open-source components: ZXing (Apache 2.0), Tesseract.js (Apache 2.0) and Tesseract English data (Apache 2.0); see the licenses folder.`),
         !Store.saved ? el("p", { class: "small", text: "Saving is unavailable in this browser window." }) : null));
     aiBox.append(
       el("p", { class: "hint" }, "Paste your own Anthropic API key. Photos you scan and titles you look up are sent to Anthropic to fill in details, and Anthropic bills your account per request. Your collection itself stays on this phone. Get a key at console.anthropic.com."),

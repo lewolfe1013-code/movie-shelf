@@ -194,7 +194,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "7";
+const APP_VERSION = "8";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -394,7 +394,7 @@ function movieForm(info, kind) {
     el("div", { class: "two" }, field("f-runtime", "Runtime (min)", f.runtime), field("f-aspect", "Aspect ratio", f.aspect)),
     el("div", { class: "two" }, field("f-color", "Color", f.color), field("f-edition", "Edition", f.edition)),
     field("f-director", "Director", f.director), field("f-cast", "Cast", f.cast),
-    kind !== "collection" ? field("f-prio", kind === "wishlist" ? "Priority" : "Wishlist priority", f.prio) : null,
+    kind === "wishlist" ? field("f-prio", "Priority", f.prio) : null,
     field("f-notes", "Notes", f.notes));
   const canWrite = (ctl) => !String(ctl.value || "").trim() || ctl.dataset.auto === "1";
   function fill(d, force) {
@@ -489,8 +489,19 @@ function addButtons(form, getWanted) {
     const d = form.read(); const w = getWanted();
     if (await saveTo("collection", d)) { if (rmBox && rmBox.checked) for (const x of w) await removeItem("wishlist", x.id); closeSheet(); toast(`Added ${d.title} to your collection.`); }
   } }, "Add to collection");
-  const toW = el("button", { class: "btn", type: "button", onclick: async () => { const d = form.read(); if (await saveTo("wishlist", d)) { closeSheet(); toast(`Added ${d.title} to your wishlist.`); } } }, "Add to wishlist");
-  return { node: el("div", { style: "display:flex;flex-direction:column;gap:10px" }, holder, el("div", { class: "actions" }, toC, toW)), refresh };
+  const actions = el("div", { class: "actions" });
+  const addWish = async (priority) => { const d = { ...form.read(), priority }; if (await saveTo("wishlist", d)) { closeSheet(); toast(`Added ${d.title} to your wishlist.`); } };
+  const showMain = () => { actions.textContent = ""; actions.append(toC, toW); };
+  const toW = el("button", { class: "btn", type: "button", onclick: () => {
+    if (!form.read().title) { toast("Add a title first."); return; }
+    actions.textContent = "";
+    actions.append(el("p", { class: "hint", style: "flex-basis:100%;margin:0", text: "How much do you want it?" }),
+      el("button", { class: "btn primary", type: "button", onclick: () => addWish("must") }, "Must have"),
+      el("button", { class: "btn", type: "button", onclick: () => addWish("nice") }, "Nice to have"),
+      el("button", { class: "btn small", type: "button", style: "flex:0 0 auto;min-width:0", onclick: showMain }, "Cancel"));
+  } }, "Add to wishlist");
+  showMain();
+  return { node: el("div", { style: "display:flex;flex-direction:column;gap:10px" }, holder, actions), refresh };
 }
 
 function openTyped() {
@@ -502,7 +513,7 @@ function openTyped() {
       try { const r = await aiLookupText([d]); if (r[0]) form.fill(r[0]); toast(r[0] ? "Filled in empty fields." : "Couldn't find that movie."); } catch (err) { toast(aiErrorText(err)); }
       b.disabled = false; b.textContent = "Fill the rest with AI";
     } }, "Fill the rest with AI") : null;
-    s.append(sheetHead("Add a movie"), form.node, ai, add.node);
+    s.append(...[sheetHead("Add a movie"), form.node, ai, add.node].filter(Boolean));
     setTimeout(form.focus, 60);
   });
 }
@@ -1131,14 +1142,13 @@ function openReview(seed, decoded, firstPhoto) {
         // so a cover never sets the title by itself: it offers what it found and the person taps the right one.
         const cands = mergeCandidates(lists).filter(goodChoice).slice(0, 5);
         coverNames = [...new Set([...coverNames, ...mergeCandidates(lists).map((c) => c.title).filter(looksLikeName)])];
-        if (!form.read().title) showChoices(cands, cands.length ? "Is the title one of these? Tap it, or type it in." : "");
-        if (side === "front" && cands[0] && cands[0].title.split(" ").length >= 2) titleHints = [...new Set([cands[0].title, ...titleHints])].slice(0, 2);
+        if (cands[0] && (side === "front" || !form.read().title)) titleHints = [...new Set([cands[0].title, ...titleHints])].slice(0, 2);
         if (!form.read().upc && parsed.upcText) parsed.upc = parsed.upcText;
         form.fill(parsed); refreshMatches();
         const got = ["runtime", "aspect", "color", "director", "cast", "formats"].filter((k) => parsed[k] && (!Array.isArray(parsed[k]) || parsed[k].length));
         setStatus(form.read().title ? "Filled in what the case shows. Check it over." :
           side === "front" ? "Cover titles are often too stylized to read. Take a photo of the back cover and the app can find the movie from its description." :
-          got.length || cands.length ? "Filled in what the case shows. For the title, tap a choice or type it." : "Couldn't read much from that photo. Try again with more light and the case filling the frame, or type the details.");
+          got.length || cands.length ? "Filled in what the case shows. Type the title to see matches." : "Couldn't read much from that photo. Try again with more light and the case filling the frame, or type the details.");
         await lookup();
       } catch (e) { setStatus("The text reader didn't start. Type the details, or try again."); }
     }
@@ -1151,7 +1161,7 @@ function openReview(seed, decoded, firstPhoto) {
     s.append(sheetHead("Add a movie"), el("p", { class: "hint", text: head }), banners,
       el("h3", { text: "Read the details from the case" }),
       el("div", { class: "photos" }, pick("back", "Back cover", "Best: finds the movie"), pick("front", "Front cover", "Title, stars, format"), pick("spine", "Spine", "Title, if it's plain")),
-      statusLine, choices, thumbs,
+      statusLine, thumbs,
       el("h3", { text: "Details" }), form.node, add.node,
       el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: openScan }, "Scan another")));
     refreshMatches();

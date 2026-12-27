@@ -197,7 +197,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "9";
+const APP_VERSION = "10";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" }, digital: { label: "Digital Code", short: "Digital" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd", "digital"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -888,15 +888,39 @@ async function filmsByIds(ids) {
   const lab = await labelsFor(qids);
   return qids.map((id) => ({ id, label: (lab[id] && lab[id].label) || id, desc: (lab[id] && lab[id].desc) || "", year: yearOf(lab[id] && lab[id].desc) }));
 }
+/* How well known each person is: the number of Wikipedia language editions with an article about them. */
+async function fameFor(ids) {
+  const out = {}; ids = [...new Set(ids)].filter(Boolean);
+  for (let i = 0; i < ids.length; i += 50) {
+    const j = await wdGet({ action: "wbgetentities", ids: ids.slice(i, i + 50).join("|"), props: "sitelinks" });
+    for (const [id, e] of Object.entries(j.entities || {})) out[id] = Object.keys(e.sitelinks || {}).length;
+  }
+  return out;
+}
 const claimVals = (e, p) => ((e.claims && e.claims[p]) || []).filter((c) => c.rank !== "deprecated" && c.mainsnak && c.mainsnak.datavalue).map((c) => c.mainsnak.datavalue.value);
-async function filmDetails(id) {
+async function filmDetails(id, hints) {
   const j = await wdGet({ action: "wbgetentities", ids: id, props: "labels|claims", languages: "en|mul", languagefallback: "1" });
   const e = j.entities && j.entities[id]; if (!e) return null;
   const dirIds = claimVals(e, "P57").map((v) => v.id).slice(0, 3);
-  const castIds = claimVals(e, "P161").map((v) => v.id).slice(0, 8);
+  // Wikidata keeps cast in no particular order, so the stars can be anywhere in a long list. Use billing order
+  // ("series ordinal") when it's recorded; otherwise rank by how well known each actor is. Names printed on the
+  // case come first either way.
+  const castClaims = ((e.claims && e.claims.P161) || []).filter((c) => c.rank !== "deprecated" && c.mainsnak && c.mainsnak.datavalue)
+    .map((c, i) => ({ id: c.mainsnak.datavalue.value.id, i, ord: parseInt((((c.qualifiers || {}).P1545 || [])[0] || {}).datavalue?.value, 10) || null }))
+    .filter((c) => c.id).slice(0, 60);
+  let castOrder = castClaims;
+  if (castClaims.length > 8) {
+    const withOrd = castClaims.filter((c) => c.ord != null);
+    if (withOrd.length >= Math.min(5, castClaims.length / 2)) castOrder = [...castClaims].sort((a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9) || a.i - b.i);
+    else { try { const fame = await fameFor(castClaims.map((c) => c.id)); castOrder = [...castClaims].sort((a, b) => (fame[b.id] || 0) - (fame[a.id] || 0) || a.i - b.i); } catch (err) {} }
+  }
+  const allCastIds = castOrder.map((c) => c.id);
   const colorIds = claimVals(e, "P462").map((v) => v.id);
   const arIds = claimVals(e, "P2061").map((v) => v.id).filter(Boolean);
-  const lab = await labelsFor([...dirIds, ...castIds, ...arIds]);
+  const lab = await labelsFor([...dirIds, ...allCastIds.slice(0, 50), ...arIds]);
+  const hintSet = new Set((hints || []).map(norm).filter(Boolean));
+  const onCase = allCastIds.filter((x) => lab[x] && hintSet.has(norm(lab[x].label)));
+  const castIds = [...onCase, ...allCastIds.filter((x) => !onCase.includes(x))].slice(0, 8);
   const years = claimVals(e, "P577").map((v) => yearOf(v.time)).filter(Boolean);
   let runtime = null;
   for (const v of claimVals(e, "P2047")) {
@@ -1063,7 +1087,7 @@ function openReview(seed, decoded, firstPhoto) {
         const exactOnly = nt && norm(top.label) === nt && !list.slice(1).some((f) => norm(f.label) === nt);
         const clear = (top.score >= 6 && (!next || top.score - next.score >= 3)) || (exactOnly && (!next || top.score - next.score >= 2));
         if (clear) {
-          const det = await filmDetails(top.id); if (token !== sheetToken) return;
+          const det = await filmDetails(top.id, [...d.cast, ...coverNames, ...blurbPhrases.map((x) => x.p)]); if (token !== sheetToken) return;
           if (det) {
             if (!det.title) det.title = top.label;
             form.fill(det); form.confirm();

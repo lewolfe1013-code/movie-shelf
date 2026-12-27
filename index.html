@@ -194,6 +194,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
+const APP_VERSION = "7";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -832,7 +833,8 @@ const yearOf = (d) => { const m = String(d || "").match(/\b(18|19|20)\d{2}\b/); 
 async function searchFilms(title) {
   if (!title || title.length < 2) return [];
   const j = await wdGet({ action: "wbsearchentities", search: title, language: "en", uselang: "en", type: "item", limit: "20" });
-  return (j.search || []).filter((r) => FILM_DESC.test(r.description || "") && !NOT_FILM.test(r.description || ""))
+  const isFilm = (d) => FILM_DESC.test(d) && !NOT_FILM.test(d) && (/\b(18|19|20)\d{2}\b/.test(d) || /\b(film|movie) (by|directed|starring)\b/i.test(d)) && !/^(american|british|english|french|italian|german|canadian|australian|japanese|indian)?\s*(film )?(critic|actor|actress|director|producer|writer|historian|company|studio|festival|award)/i.test(d);
+  return (j.search || []).filter((r) => isFilm(r.description || ""))
     .map((r) => ({ id: r.id, label: r.label || r.id, desc: r.description || "", year: yearOf(r.description) }));
 }
 /* Returns {id, role} for an actor or director. Wikidata's search matches from the start of a name, so if the
@@ -1264,7 +1266,7 @@ function openSettings() {
         el("label", { class: "switch", for: "set-ai" }, "Use AI to read cases and fill in details", aiOn),
         aiBox),
       el("div", { class: "set" }, el("h3", { text: "About" }),
-        el("p", { class: "small" }, `${APP_NAME}. Your collection and wishlist are stored on this device and never uploaded. Barcode scanning and text reading run on your phone. Movie details lookups send only the title or names being looked up to Wikidata (public-domain data, CC0). Open-source components: ZXing (Apache 2.0), Tesseract.js (Apache 2.0) and Tesseract English data (Apache 2.0); see the licenses folder.`),
+        el("p", { class: "small" }, `${APP_NAME}, version ${APP_VERSION}. Your collection and wishlist are stored on this device and never uploaded. Barcode scanning and text reading run on your phone. Movie details lookups send only the title or names being looked up to Wikidata (public-domain data, CC0). Open-source components: ZXing (Apache 2.0), Tesseract.js (Apache 2.0) and Tesseract English data (Apache 2.0); see the licenses folder.`),
         !Store.saved ? el("p", { class: "small", text: "Saving is unavailable in this browser window." }) : null));
     aiBox.append(
       el("p", { class: "hint" }, "Paste your own Anthropic API key. Photos you scan and titles you look up are sent to Anthropic to fill in details, and Anthropic bills your account per request. Your collection itself stays on this phone. Get a key at console.anthropic.com."),
@@ -1290,7 +1292,13 @@ $("setBtn").addEventListener("click", openSettings);
 document.title = APP_NAME; $("h1").textContent = APP_NAME;
 render();
 Store.open().then(loadAll).catch(() => { S.ready = true; render(); });
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  // When a new version takes over, reload once so the new code runs right away.
+  let reloaded = false; const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); });
+}
 </script>
 </body>
 </html>

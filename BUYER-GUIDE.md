@@ -27,7 +27,7 @@ If you scan something you already own, the app tells you, which is handy in a st
 
 ## Share your wishlist
 
-Open the **Wishlist** tab and tap **Share wishlist**. It goes out as a message.
+Open the **Wishlist** tab and tap **Share wishlist link**, then send it by text, email or any app. The link opens as a list people can sort, filter and search, with your Must haves at the top. They don't need the app or an account, and your private notes aren't included. The link shows the list as it was when you shared it, so send a new one after you add movies. **Preview what they'll see** shows you the page first.
 
 ## Back up your shelf
 

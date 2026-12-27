@@ -63,7 +63,7 @@ Upload the changed files, then change `VERSION` in `sw.js` (for example to `movi
 - **Reading the case:** the text reader runs on the phone. The **back cover** is the most reliable photo. The app reads the specs line (year, B&W or color, runtime, aspect ratio) and the description paragraph. It pulls out the names and title phrases there ("Gary Cooper", "Grace Kelly", "High Noon") and uses them to find the film on Wikidata. When one film clearly matches, it fills everything in; otherwise it shows the likely matches to tap. The barcode is also read from the photo. **Front cover** and **spine** photos only set a title when the lettering reads cleanly, because stylized title art usually can't be read. Buyers should check the results, and every field can be edited.
 - **Movie details from Wikidata (free):** once the app knows the title, or the stars and director from the back cover's credits, it looks up the film on Wikidata and offers matches. One tap fills in the year, director, cast, runtime, color and, where known, aspect ratio. Typing a title shows suggestions as you type, and Settings → Fill in missing details updates movies already saved. Wikidata's data is public domain (CC0), so commercial use is allowed and no key or account is needed. The lookup runs from the buyer's phone and sends only the title or names being looked up. Buyers can turn it off in Settings.
 - **Optional AI fill-in:** under Settings, a buyer can paste their own Anthropic API key. Case photos then go to Claude, which identifies the movie and fills in every field, including details that aren't printed on the case. Anthropic bills the buyer's account directly, so it costs you nothing. The model name is `AI_MODEL` in `index.html`. Check that it is still a current model before each release.
-- **Sharing the wishlist:** this uses the phone's share button, so it can go by Messages, email or anything else.
+- **Sharing the wishlist:** Share wishlist link puts the whole wishlist (title, year, formats, priority, edition, director; never the private notes) inside the link itself, compressed, so nothing is uploaded and no server is needed. Opening the link shows a read-only page that can be sorted, filtered by format and searched. A link is a snapshot, so buyers send a new one after adding movies. A 150-movie wishlist makes a link of about 1,800 characters, which messaging apps handle fine.
 - **Backup:** Settings → Save backup file exports everything as a `.json` file, and Restore from file reads it back. This is how buyers move to a new phone.
 
 ## 7. Known limits to tell buyers
@@ -77,3 +77,9 @@ Upload the changed files, then change `VERSION` in `sw.js` (for example to `movi
 ## 8. Licenses
 
 ZXing, Tesseract.js, the Tesseract English data and the Oswald font are open source. Their licenses allow commercial use as long as the license files ship with the app, so keep the `licenses/` folder and the credit line under Settings → About.
+
+## 9. Roadmap ideas (not in this version)
+
+- **TV seasons and series.** This version is movies only, and says so in the app and the instructions.
+- **Friends' lists.** Let someone who also has Movie Shelf save a shared wishlist inside their own app, in a "Friends' lists" section.
+- **Live shared wishlists and "I'm buying this."** These need an online service to keep lists in sync between people, so they'd likely be a paid upgrade, and they change the "everything stays on your phone" promise.

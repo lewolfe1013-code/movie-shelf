@@ -70,7 +70,8 @@ h1 { font: 700 30px/1 var(--display); letter-spacing: .02em; text-transform: upp
 .item .t { font-weight: 600; overflow-wrap: anywhere; }
 .item .sub { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .item .sub.match { color: var(--accent); font-weight: 500; }
-.badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 92px; }
+.item .prio { margin-top: 3px; }
 .fmt { font: 700 11px/1 var(--display); letter-spacing: .06em; padding: 4px 6px; border-radius: 4px; text-transform: uppercase; white-space: nowrap; }
 .fmt.uhd { background: var(--uhd); color: var(--uhd-ink); } .fmt.bluray { background: var(--bd); color: var(--bd-ink); } .fmt.dvd { background: var(--dvd); color: var(--dvd-ink); } .fmt.digital { background: var(--dig); color: var(--dig-ink); }
 .item .spine.digital { background: var(--dig); }
@@ -133,13 +134,16 @@ h1 { font: 700 30px/1 var(--display); letter-spacing: .02em; text-transform: upp
 .check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 14px; border-radius: 10px; font-size: 14px; z-index: 30; display: none; max-width: calc(100% - 32px); }
+#sharedView .head { padding: 22px 0 6px; }
+#sharedView .foot { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; color: var(--muted); font-size: 13px; }
 .set { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .small { font-size: 12px; color: var(--muted); }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 500; }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap" id="sharedView" hidden></div>
+<div class="wrap" id="mainView">
   <header>
     <div>
       <h1 id="h1">Movie Shelf</h1>
@@ -197,7 +201,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "12";
+const APP_VERSION = "13";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" }, digital: { label: "Digital Code", short: "Digital" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd", "digital"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -303,8 +307,9 @@ function render() {
   else if (S.ready && !isStandalone() && !S.settings.hideInstall && (c.length + w.length) > 0) notes.append(el("div", { class: "note" },
     isIOS() ? "Add this app to your Home Screen so your shelf stays put: tap Share, then Add to Home Screen." : "Install this app so your shelf stays put: open your browser menu and choose Install app or Add to Home screen.",
     el("div", { class: "row" }, el("button", { class: "btn small", onclick: () => { setSetting("hideInstall", true); render(); } }, "Got it"))));
-  if (S.ready && S.tab === "wishlist" && w.length) notes.append(el("div", { class: "note" }, "Send your wishlist to family and friends as a message.",
-    el("div", { class: "row" }, el("button", { class: "btn small", onclick: shareWishlist }, "Share wishlist"))));
+  if (S.ready && S.tab === "wishlist" && w.length) notes.append(el("div", { class: "note" }, "Share a link to your wishlist. It opens as a list people can sort, filter and search. After you add movies, share a new link.",
+    el("div", { class: "row" }, el("button", { class: "btn small", onclick: shareWishlist }, "Share wishlist link"),
+      el("button", { class: "btn small", onclick: previewShared }, "Preview what they'll see"))));
 
   const list = $("list"); list.textContent = "";
   if (!S.ready) return;
@@ -345,9 +350,9 @@ function render() {
       el("span", {}, el("div", { class: "t", text: m.title || "Untitled" }),
         sub ? el("div", { class: "sub", text: sub }) : null, specs ? el("div", { class: "sub", text: specs }) : null,
         why.has(m.id) ? el("div", { class: "sub match", text: why.get(m.id) }) : null,
-        m.notes && S.tab === "wishlist" ? el("div", { class: "sub", text: m.notes }) : null),
-      el("span", { class: "badges" }, S.tab === "wishlist" && m.priority === "must" ? el("span", { class: "prio", text: "Must have" }) : null,
-        f.map((k) => el("span", { class: "fmt " + k, text: FORMATS[k].short })))));
+        m.notes && S.tab === "wishlist" ? el("div", { class: "sub", text: m.notes }) : null,
+        S.tab === "wishlist" && m.priority === "must" ? el("div", { class: "prio", text: "Must have" }) : null),
+      el("span", { class: "badges" }, f.map((k) => el("span", { class: "fmt " + k, text: FORMATS[k].short })))));
   }
 }
 
@@ -1217,12 +1222,92 @@ function wishlistText() {
     return "• " + bits.join(" · ");
   }).join("\n");
 }
-async function shareWishlist() {
-  const text = wishlistText();
-  if (navigator.share) { try { await navigator.share({ title: "Movie wishlist", text }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
-  try { await navigator.clipboard.writeText(text); toast("Wishlist copied. Paste it into a message."); }
-  catch (e) { showCopy("Copy your wishlist", text); }
+/* ---------- wishlist link: the whole list travels inside the link, so nothing is uploaded ---------- */
+const FMT_CODE = { uhd: "4", bluray: "b", dvd: "d", digital: "g" };
+const CODE_FMT = Object.fromEntries(Object.entries(FMT_CODE).map(([k, v]) => [v, k]));
+function b64url(bytes) { let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function unb64url(s) { const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
+const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+async function packWishlist() {
+  // Notes stay private; only what a gift-giver needs goes in the link.
+  const items = S.wishlist.map((m) => [m.title, m.year || 0, fmtList(m.formats).map((k) => FMT_CODE[k]).join(""), m.priority === "must" ? 1 : 0, m.edition || "", m.director || ""]);
+  const json = JSON.stringify({ v: 1, n: (S.settings.listName || "").trim(), d: Date.now(), i: items });
+  let bytes = new TextEncoder().encode(json), flag = "j";
+  if (window.CompressionStream) { try { bytes = await pipe(bytes, new CompressionStream("deflate-raw")); flag = "z"; } catch (e) {} }
+  return flag + b64url(bytes);
 }
+async function unpackWishlist(code) {
+  const flag = code[0]; let bytes = unb64url(code.slice(1));
+  if (flag === "z") { if (!window.DecompressionStream) throw new Error("old-browser"); bytes = await pipe(bytes, new DecompressionStream("deflate-raw")); }
+  const j = JSON.parse(new TextDecoder().decode(bytes));
+  return { name: j.n || "", date: j.d || null, items: (j.i || []).map((r) => ({ title: String(r[0] || ""), year: r[1] || null, formats: String(r[2] || "").split("").map((c) => CODE_FMT[c]).filter(Boolean), priority: r[3] ? "must" : "nice", edition: r[4] || null, director: r[5] || null })) };
+}
+const wishlistLink = async () => location.origin + location.pathname.replace(/index\.html$/, "") + "#wl=" + (await packWishlist());
+async function shareWishlist() {
+  if (!S.wishlist.length) { toast("Your wishlist is empty."); return; }
+  const url = await wishlistLink(); const name = (S.settings.listName || "").trim() || "My movie wishlist";
+  if (navigator.share) { try { await navigator.share({ title: name, text: `${name} (${S.wishlist.length} ${S.wishlist.length === 1 ? "movie" : "movies"})`, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(url); toast("Link copied. Paste it into a message or email."); }
+  catch (e) { showCopy("Copy your wishlist link", url); }
+}
+async function previewShared() { location.hash = "wl=" + (await packWishlist()) + "&preview"; }
+
+/* Read-only page someone sees when they open a wishlist link. */
+async function showSharedView() {
+  const m = location.hash.match(/^#wl=([A-Za-z0-9_\-]+)(&preview)?/); const v = $("sharedView");
+  if (!m) { v.hidden = true; v.textContent = ""; $("mainView").hidden = false; $("bar").hidden = false; document.title = APP_NAME; return false; }
+  const preview = !!m[2];
+  $("mainView").hidden = true; $("bar").hidden = true; closeSheet(); v.hidden = false; v.textContent = "";
+  let data;
+  try { data = await unpackWishlist(m[1]); }
+  catch (e) {
+    v.append(el("div", { class: "head" }, el("h1", { text: "Movie Wishlist" })), el("div", { class: "banner warn", text: e && e.message === "old-browser" ? "This browser is too old to open this wishlist link. Update your phone's software, or open the link in a current version of Safari or Chrome." : "This wishlist link looks incomplete. Ask the sender to share it again." }));
+    return true;
+  }
+  const title = data.name || "Movie Wishlist"; document.title = title;
+  const st = { q: "", fmt: "all", sort: "priority" };
+  const listEl = el("div", { class: "list" });
+  const when = data.date ? new Date(data.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null;
+  const draw = () => {
+    listEl.textContent = ""; const q = norm(st.q);
+    const rows = data.items.filter((x) => (st.fmt === "all" || x.formats.includes(st.fmt)) && (!q || norm(x.title).includes(q) || norm(x.director).includes(q)));
+    rows.sort((a, b) => {
+      const t = sortKey(a.title).localeCompare(sortKey(b.title));
+      if (st.sort === "year") return (a.year || 9999) - (b.year || 9999) || t;
+      if (st.sort === "title") return t;
+      return (a.priority === "must" ? 0 : 1) - (b.priority === "must" ? 0 : 1) || t;
+    });
+    if (!rows.length) { listEl.append(el("div", { class: "empty" }, data.items.length ? "No matches. Try a different search or format." : "This wishlist is empty.")); return; }
+    for (const x of rows) {
+      const f = fmtList(x.formats); const sub = [x.year, x.edition, x.director ? "Dir. " + x.director : null].filter(Boolean).join(" · ");
+      listEl.append(el("div", { class: "item" }, el("span", { class: "spine " + (f[0] || "dvd") }),
+        el("span", {}, el("div", { class: "t", text: x.title }), sub ? el("div", { class: "sub", text: sub }) : null, x.priority === "must" ? el("div", { class: "prio", text: "Must have" }) : null),
+        el("span", { class: "badges" }, f.map((k) => el("span", { class: "fmt " + k, text: FORMATS[k].short })))));
+    }
+  };
+  const search = el("input", { class: "search", id: "sv-q", type: "search", placeholder: "Search titles or directors", autocomplete: "off", oninput: (e) => { st.q = e.target.value; draw(); } });
+  const chips = el("div", { class: "row" });
+  for (const [k, label] of [["all", "All"], ["uhd", "4K"], ["bluray", "Blu-ray"], ["dvd", "DVD"], ["digital", "Digital"]]) {
+    const b = el("button", { class: "chip", "aria-pressed": String(k === "all"), onclick: () => { st.fmt = k; for (const c of chips.querySelectorAll(".chip")) c.setAttribute("aria-pressed", String(c === b)); draw(); } }, label);
+    chips.append(b);
+  }
+  const sort = el("select", { class: "sort", id: "sv-sort", "aria-label": "Sort", onchange: (e) => { st.sort = e.target.value; draw(); } },
+    el("option", { value: "priority" }, "Must haves first"), el("option", { value: "title" }, "A–Z"), el("option", { value: "year" }, "Release year"));
+  chips.append(sort);
+  const musts = data.items.filter((x) => x.priority === "must").length;
+  v.append(
+    el("div", { class: "head" }, el("h1", { text: title }),
+      el("div", { class: "stats" }, el("span", {}, el("b", { text: data.items.length }), data.items.length === 1 ? " movie" : " movies"), musts ? el("span", {}, el("b", { text: musts }), " must have") : null, when ? el("span", { text: "Shared " + when }) : null)),
+    el("div", { class: "note" }, preview ? "This is what people see when they open your link." : "This list is as of the day it was shared. Ask for a new link to see anything added since. Bookmark this page, or keep the message, to find it again."),
+    el("div", { class: "toolbar" }, search, chips), listEl,
+    el("div", { class: "foot" },
+      preview ? el("button", { class: "btn", onclick: () => { history.replaceState(null, "", location.pathname); showSharedView(); render(); } }, "Back to my shelf")
+              : el("button", { class: "btn", onclick: () => { history.replaceState(null, "", location.pathname); showSharedView(); render(); } }, "Open my own Movie Shelf"),
+      el("span", { text: "Made with Movie Shelf. Nothing in this list was uploaded: it's stored inside the link." })));
+  draw(); window.scrollTo(0, 0);
+  return true;
+}
+window.addEventListener("hashchange", showSharedView);
 function showCopy(title, text) {
   openSheet((s) => { const ta = el("textarea", { class: "copy", id: "copyText", readonly: true }); ta.value = text;
     s.append(sheetHead(title), el("p", { class: "hint" }, "Select all and copy."), ta); setTimeout(() => ta.select(), 60); });
@@ -1337,6 +1422,7 @@ $("addBtn").addEventListener("click", openTyped);
 $("setBtn").addEventListener("click", openSettings);
 document.title = APP_NAME; $("h1").textContent = APP_NAME;
 render();
+showSharedView();
 Store.open().then(loadAll).catch(() => { S.ready = true; render(); });
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   // When a new version takes over, reload once so the new code runs right away.

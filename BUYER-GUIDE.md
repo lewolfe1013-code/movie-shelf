@@ -18,7 +18,7 @@ From then on, open Movie Shelf from its Home Screen icon. It works without inter
 1. Tap **Scan a movie**. The camera opens: take a photo of the whole back of the case.
 2. The app reads the description and specs, works out which movie it is, and fills in the title, year, director, cast, runtime, aspect ratio, color and formats. It also reads the barcode from the photo when it can.
 3. If it can't be sure from the back, it asks for a photo of the front cover. If it shows a few possible matches under the title, tap the right one.
-4. Tap any formats it missed, check the details, then tap **Add to collection** or **Add to wishlist**.
+4. Check the details, then tap **Add to collection** or **Add to wishlist**. If the app couldn't tell the format, the format field is flagged in yellow so you remember to tap it; the app asks once before adding a movie with no format.
 
 **Scan barcode (optional)** uses the live camera to read the barcode, which is handy for spotting duplicates in a store.
 

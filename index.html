@@ -133,6 +133,11 @@ h1 { font: 700 30px/1 var(--display); letter-spacing: .02em; text-transform: upp
 .thumbs img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
 .matches { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .matches[hidden] { display: none; }
+.fmtflag { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 10px; font-size: 13px; font-weight: 600; }
+.fmtpick.needs button { border-color: var(--warn); border-width: 2px; }
+.fmtflag.shake { animation: shake .4s ease-in-out; }
+@keyframes shake { 0%, 100% { transform: none; } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .fmtflag.shake { animation: none; } }
 .match { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 10px; }
 .match b { font-weight: 600; } .match span { color: var(--muted); font-size: 12px; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
@@ -217,7 +222,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "17";
+const APP_VERSION = "18";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" }, digital: { label: "Digital Code", short: "Digital" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd", "digital"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -385,11 +390,11 @@ function formatPicker() {
   const sel = new Set(); const wrap = el("div", { class: "fmtpick", role: "group", "aria-label": "Formats" }); const btns = {};
   for (const k of FMT_ORDER) {
     const b = el("button", { type: "button", class: k, id: "fp-" + k, "aria-pressed": "false" }, FORMATS[k].label);
-    b.addEventListener("click", () => { sel.has(k) ? sel.delete(k) : sel.add(k); b.setAttribute("aria-pressed", String(sel.has(k))); wrap.dataset.touched = "1"; });
+    b.addEventListener("click", () => { sel.has(k) ? sel.delete(k) : sel.add(k); b.setAttribute("aria-pressed", String(sel.has(k))); wrap.dataset.touched = "1"; if (wrap.onpick) wrap.onpick(); });
     btns[k] = b; wrap.append(b);
   }
   wrap.get = () => fmtList([...sel]);
-  wrap.set = (list) => { sel.clear(); for (const k of list || []) if (FORMATS[k]) sel.add(k); for (const k of FMT_ORDER) btns[k].setAttribute("aria-pressed", String(sel.has(k))); };
+  wrap.set = (list) => { sel.clear(); for (const k of list || []) if (FORMATS[k]) sel.add(k); for (const k of FMT_ORDER) btns[k].setAttribute("aria-pressed", String(sel.has(k))); if (wrap.onpick) wrap.onpick(); };
   return wrap;
 }
 
@@ -411,11 +416,16 @@ function movieForm(info, kind) {
   f.prio = el("select", { id: "f-prio" }, el("option", { value: "nice" }, "Nice to have"), el("option", { value: "must" }, "Must have"));
   f.formats = formatPicker();
   const field = (id, label, ctl) => el("div", { class: "field" }, el("label", { for: id }, label), ctl);
+  // On the add screens, flag a missing format so it isn't forgotten.
+  const fmtFlag = el("div", { class: "fmtflag", role: "status", hidden: true }, "No format filled in. Tap the format of the disc(s) in the case.");
+  let onFormats = null;
+  const updateFlag = () => { const none = kind === "either" && !f.formats.get().length; fmtFlag.hidden = !none; f.formats.classList.toggle("needs", none); if (onFormats) onFormats(); };
+  f.formats.onpick = updateFlag;
   const matchBox = el("div", { class: "matches", hidden: true });
   const node = el("div", { style: "display:flex;flex-direction:column;gap:12px" },
     el("div", { class: "field" }, el("label", { for: "f-title" }, "Title"), f.title, matchBox),
     el("div", { class: "two" }, field("f-year", "Year", f.year), field("f-upc", "Barcode (UPC)", f.upc)),
-    el("div", { class: "field" }, el("span", { class: "lbl" }, kind === "wishlist" ? "Format wanted" : "Format (everything in the case)"), f.formats),
+    el("div", { class: "field" }, el("span", { class: "lbl" }, kind === "wishlist" ? "Format wanted" : "Format (everything in the case)"), f.formats, fmtFlag),
     el("div", { class: "two" }, field("f-runtime", "Runtime (min)", f.runtime), field("f-aspect", "Aspect ratio", f.aspect)),
     el("div", { class: "two" }, field("f-color", "Color", f.color), field("f-edition", "Edition", f.edition)),
     field("f-director", "Director", f.director), field("f-cast", "Cast", f.cast),
@@ -465,7 +475,9 @@ function movieForm(info, kind) {
     priority: f.prio.value, formats: f.formats.get()
   });
   const confirm = () => { for (const k of Object.keys(f)) if (f[k] && f[k].dataset) delete f[k].dataset.auto; f.formats.dataset.touched = f.formats.get().length ? "1" : ""; if (!f.formats.get().length) delete f.formats.dataset.touched; };
-  return { node, read, fill, confirm, focus: () => f.title.focus(), showMatches, onPicked: (fn) => { onPicked = fn; } };
+  updateFlag();
+  const nudgeFormat = () => { updateFlag(); fmtFlag.classList.remove("shake"); void fmtFlag.offsetWidth; fmtFlag.classList.add("shake"); fmtFlag.scrollIntoView({ block: "center", behavior: "smooth" }); };
+  return { node, read, fill, confirm, nudgeFormat, onFormats: (fn) => { onFormats = fn; }, focus: () => f.title.focus(), showMatches, onPicked: (fn) => { onPicked = fn; } };
 }
 
 function clean(d, kind, prev) {
@@ -510,8 +522,11 @@ function addButtons(form, getWanted) {
   const rmId = "rmwish"; let rmBox = null; const holder = el("div", {});
   const refresh = () => { holder.textContent = ""; const w = getWanted(); if (w.length) { rmBox = el("input", { type: "checkbox", id: rmId, checked: true }); holder.append(el("label", { class: "check", for: rmId }, rmBox, "Take it off my wishlist when I add it")); } else rmBox = null; };
   refresh();
+  let noFormatOk = false;
+  if (form.onFormats) form.onFormats(() => { if (form.read().formats.length && toC) { noFormatOk = false; toC.textContent = "Add to collection"; } });
   const toC = el("button", { class: "btn primary", type: "button", onclick: async () => {
     const d = form.read(); const w = getWanted();
+    if (!d.formats.length && !noFormatOk && form.nudgeFormat) { noFormatOk = true; form.nudgeFormat(); toC.textContent = "Add without a format"; return; }
     if (await saveTo("collection", d)) { if (rmBox && rmBox.checked) for (const x of w) await removeItem("wishlist", x.id); closeSheet(); toast(`Added ${d.title} to your collection.`); }
   } }, "Add to collection");
   const actions = el("div", { class: "actions" });

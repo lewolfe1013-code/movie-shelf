@@ -13,6 +13,8 @@ From then on, open Movie Shelf from its Home Screen icon. It works without inter
 
 ## Add your movies
 
+**Movies only for now:** this version supports movies on DVD, Blu-ray and 4K UHD. TV seasons and series aren't supported, and the app tells you if you scan one.
+
 1. Tap **Scan a movie** and allow the camera.
 2. Hold the barcode inside the box. It scans on its own.
 3. Tap **Back cover** and take a photo of the whole back. The app reads the description and specs, works out which movie it is, and fills in the title, year, director, cast, runtime, aspect ratio and color.

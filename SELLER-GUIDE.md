@@ -35,6 +35,7 @@ Later you can attach your own domain to either one.
 
 Etsy accepts digital downloads. Your listing's file would be a short PDF made from `BUYER-GUIDE.md`, with your link filled in. Before you list it:
 
+- **Movies only:** say in the title or description that it tracks movies (DVD, Blu-ray, 4K, digital codes) and that TV seasons aren't supported yet.
 - **Copying:** anyone who has the link can use the app, and you can't stop people passing it along. Price it with that in mind. Updates you publish reach everyone who has the link.
 - **Name:** "Movie Shelf" is a placeholder. Search Etsy, both app stores and the USPTO trademark database before you choose a final name.
 - **Etsy's rules:** read Etsy's current policy on digital items and make sure the listing describes exactly what the buyer gets, which is a link to a web app plus instructions.
@@ -66,6 +67,8 @@ Upload the changed files, then change `VERSION` in `sw.js` (for example to `movi
 - **Backup:** Settings → Save backup file exports everything as a `.json` file, and Restore from file reads it back. This is how buyers move to a new phone.
 
 ## 7. Known limits to tell buyers
+
+- **Movies only.** TV seasons and series aren't supported in this version. The app says so on the add screen and in Settings → About, and shows a notice if a case reads like a TV release ("Season 1", "The Complete Series", "18 episodes"). Say "movies only" in your Etsy listing too.
 
 - Data lives on one phone in one browser. Deleting the Home Screen app, or clearing website data, erases it, so remind buyers to save backups.
 - On iPhone, use the app from the Home Screen icon. Safari can clear storage for websites that haven't been visited in a while, but Home Screen apps are kept.

@@ -197,7 +197,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "10";
+const APP_VERSION = "11";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" }, digital: { label: "Digital Code", short: "Digital" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd", "digital"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -331,7 +331,7 @@ function render() {
   });
   if (!src.length) {
     list.append(S.tab === "collection"
-      ? el("div", { class: "empty" }, el("strong", { text: "Your shelf is empty" }), "Tap Scan a movie and point your camera at the barcode on the back of a case. Then snap the back cover and the app reads the details off it.")
+      ? el("div", { class: "empty" }, el("strong", { text: "Your shelf is empty" }), "Tap Scan a movie and point your camera at the barcode on the back of a case. Then snap the back cover and the app reads the details off it. This version supports movies only, not TV seasons or series.")
       : el("div", { class: "empty" }, el("strong", { text: "No wishlist yet" }), "Scan a case in a store, or tap Type it, then choose Add to wishlist."));
     return;
   }
@@ -516,7 +516,7 @@ function openTyped() {
       try { const r = await aiLookupText([d]); if (r[0]) form.fill(r[0]); toast(r[0] ? "Filled in empty fields." : "Couldn't find that movie."); } catch (err) { toast(aiErrorText(err)); }
       b.disabled = false; b.textContent = "Fill the rest with AI";
     } }, "Fill the rest with AI") : null;
-    s.append(...[sheetHead("Add a movie"), form.node, ai, add.node].filter(Boolean));
+    s.append(...[sheetHead("Add a movie"), el("p", { class: "hint", text: "Movies only: TV seasons and series aren't supported in this version." }), form.node, ai, add.node].filter(Boolean));
     setTimeout(form.focus, 60);
   });
 }
@@ -808,6 +808,8 @@ function parseCaseText(text) {
   // A digital code or copy, not "Dolby Digital", "Digital Audio" or "Digitally Restored".
   if (/\bdigital\s*(?:hd|code|copy|4k)\b|\bultra\s*violet\b|\bmovies\s*anywhere\b|\+\s*digital\b|\bdigital\s*\+/i.test(flat)) f.push("digital");
   if (f.length) out.formats = f;
+  // TV releases: "Season 1", "The Complete Series", "Episodes 1-12", "TV series"
+  if (/\bseason\s*(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b|\bcomplete\s+(?:\w+\s+)?(?:season|series)\b|\b(?:all|\d+)\s+episodes\b|\bepisodes?\s*\d|\btv\s+series\b|\btelevision\s+series\b/i.test(flat)) out.tv = true;
   // edition
   const ed = flat.match(/\b(steelbook|criterion collection|(?:co)?llector'?s ed[a-z]*|ultimate collector'?s|limited edition|special edition|\d{2}(?:th|st|nd|rd) anniversary(?: edition)?|director'?s cut|extended edition|ultimate edition)\b/i);
   if (ed) out.edition = titleCase(ed[1].toUpperCase().replace(/^LLECTOR/, "COLLECTOR").replace(/ED[A-Z]*$/, "EDITION").replace(/COLLECTOR'?S$/, "COLLECTOR'S EDITION"));
@@ -1070,6 +1072,7 @@ function openReview(seed, decoded, firstPhoto) {
     };
     const statusLine = el("div", { class: "status" }); const thumbs = el("div", { class: "thumbs" });
     const setStatus = (txt, spinning) => { statusLine.textContent = ""; if (!txt) return; if (spinning) statusLine.append(el("div", { class: "spin" })); statusLine.append(el("span", { text: txt })); };
+    const tvBanner = el("div", { class: "banner warn", hidden: true }, el("b", { text: "TV shows aren't supported yet. " }), "This version of Movie Shelf is for movies only. TV seasons and series can't be looked up or filled in.");
     const photos = []; let queue = Promise.resolve(); let coverNames = []; let blurbPhrases = []; let titleHints = [];
     form.onPicked(() => { refreshMatches(); choices.textContent = ""; setStatus("Filled in from Wikidata. Check it over."); });
     async function lookup() {
@@ -1173,6 +1176,10 @@ function openReview(seed, decoded, firstPhoto) {
         coverNames = [...new Set([...coverNames, ...mergeCandidates(lists).map((c) => c.title).filter(looksLikeName)])];
         if (cands[0] && (side === "front" || !form.read().title)) titleHints = [...new Set([cands[0].title, ...titleHints])].slice(0, 2);
         if (!form.read().upc && parsed.upcText) parsed.upc = parsed.upcText;
+        if (parsed.tv && !form.read().title) {
+          setStatus("This looks like a TV season or series. Movie Shelf only supports movies in this version, so it can't fill in TV shows.");
+          tvBanner.hidden = false; return;
+        }
         form.fill(parsed); refreshMatches();
         const got = ["runtime", "aspect", "color", "director", "cast", "formats"].filter((k) => parsed[k] && (!Array.isArray(parsed[k]) || parsed[k].length));
         setStatus(form.read().title ? "Filled in what the case shows. Check it over." :
@@ -1187,7 +1194,7 @@ function openReview(seed, decoded, firstPhoto) {
       return el("label", { class: "btn", for: id }, label, el("small", { text: sub }), inp);
     };
     const head = decoded ? `Barcode ${normUpc(decoded)}` : "No barcode yet";
-    s.append(sheetHead("Add a movie"), el("p", { class: "hint", text: head }), banners,
+    s.append(sheetHead("Add a movie"), el("p", { class: "hint", text: head + " · Movies only: TV seasons and series aren't supported in this version." }), banners, tvBanner,
       el("h3", { text: "Read the details from the case" }),
       el("div", { class: "photos" }, pick("back", "Back cover", "Best: finds the movie"), pick("front", "Front cover", "Title, stars, format"), pick("spine", "Spine", "Title, if it's plain")),
       statusLine, thumbs,
@@ -1305,7 +1312,7 @@ function openSettings() {
         el("label", { class: "switch", for: "set-ai" }, "Use AI to read cases and fill in details", aiOn),
         aiBox),
       el("div", { class: "set" }, el("h3", { text: "About" }),
-        el("p", { class: "small" }, `${APP_NAME}, version ${APP_VERSION}. Your collection and wishlist are stored on this device and never uploaded. Barcode scanning and text reading run on your phone. Movie details lookups send only the title or names being looked up to Wikidata (public-domain data, CC0). Open-source components: ZXing (Apache 2.0), Tesseract.js (Apache 2.0) and Tesseract English data (Apache 2.0); see the licenses folder.`),
+        el("p", { class: "small" }, `${APP_NAME}, version ${APP_VERSION}. This version supports movies only; TV seasons and series aren't supported. Your collection and wishlist are stored on this device and never uploaded. Barcode scanning and text reading run on your phone. Movie details lookups send only the title or names being looked up to Wikidata (public-domain data, CC0). Open-source components: ZXing (Apache 2.0), Tesseract.js (Apache 2.0) and Tesseract English data (Apache 2.0); see the licenses folder.`),
         !Store.saved ? el("p", { class: "small", text: "Saving is unavailable in this browser window." }) : null));
     aiBox.append(
       el("p", { class: "hint" }, "Paste your own Anthropic API key. Photos you scan and titles you look up are sent to Anthropic to fill in details, and Anthropic bills your account per request. Your collection itself stays on this phone. Get a key at console.anthropic.com."),

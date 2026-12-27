@@ -2,7 +2,7 @@
 
 Movie Shelf keeps track of your DVDs, Blu-rays and 4K discs and lets you share a wishlist. Everything is stored on your phone. There's no account to make and nothing is uploaded.
 
-**Your app link:** `https://YOUR-LINK-HERE`
+**Your app link:** https://lewolfe1013-code.github.io/movie-shelf/
 
 ## Install it (1 minute)
 

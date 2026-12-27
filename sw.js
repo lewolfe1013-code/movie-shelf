@@ -1,7 +1,7 @@
 // Movie Shelf offline support. Bump VERSION whenever you upload changed files.
-const VERSION = "movie-shelf-v18";
+const VERSION = "movie-shelf-v19";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "vendor/zxing.min.js", "vendor/tesseract.min.js",
-  "fonts/oswald-latin-600-normal.woff2", "fonts/oswald-latin-700-normal.woff2", "icons/icon-192.png", "icons/apple-touch-icon.png"];
+  "fonts/oswald-latin-600-normal.woff2", "fonts/oswald-latin-700-normal.woff2", "icons/icon.svg", "icons/icon-192.png", "icons/apple-touch-icon.png"];
 // Large text-reader files: fetched in the background after install so the app opens fast.
 const HEAVY = ["vendor/worker.min.js", "vendor/core/tesseract-core-simd-lstm.wasm.js", "vendor/core/tesseract-core-lstm.wasm.js", "vendor/lang/eng.traineddata.gz"];
 // cache: "reload" skips the browser's HTTP cache, so a new version never stores a stale copy of a file.

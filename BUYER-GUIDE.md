@@ -17,7 +17,7 @@ From then on, open Movie Shelf from its Home Screen icon. It works without inter
 2. Hold the barcode inside the box. It scans on its own.
 3. Tap **Back cover** and take a photo of the whole back. The app reads the description and specs, works out which movie it is, and fills in the title, year, director, cast, runtime, aspect ratio and color.
 4. If it shows a few possible matches under the title instead, tap the right one.
-5. Tap the format if needed, check the details, then tap **Add to collection** or **Add to wishlist**.
+5. Tap the formats if needed (4K UHD, Blu-ray, DVD, Digital Code), check the details, then tap **Add to collection** or **Add to wishlist**.
 
 Front cover and spine photos help when the title is in plain lettering. Stylized title art often can't be read, so the back cover is the most reliable.
 

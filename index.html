@@ -21,7 +21,7 @@
 :root {
   --bg: #eceef2; --surface: #ffffff; --ink: #15171d; --muted: #5b6170; --line: #d6dae2;
   --accent: #c62f2a; --accent-ink: #ffffff;
-  --uhd: #16130a; --uhd-ink: #e8c25a; --bd: #0b5ad1; --bd-ink: #ffffff; --dvd: #737985; --dvd-ink: #ffffff;
+  --uhd: #16130a; --uhd-ink: #e8c25a; --bd: #0b5ad1; --bd-ink: #ffffff; --dvd: #737985; --dvd-ink: #ffffff; --dig: #6b3fb5; --dig-ink: #ffffff;
   --good: #1f7a4a; --good-bg: #e2f3e9; --warn: #8a5a00; --warn-bg: #fdf1d6;
   --display: "Oswald", "Bahnschrift", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", sans-serif;
   --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -31,14 +31,14 @@
   :root:not([data-theme="light"]) {
     --bg: #0e1015; --surface: #181b23; --ink: #eceef3; --muted: #9aa1b0; --line: #2a2f3b;
     --accent: #ff5d50; --accent-ink: #160605; --uhd: #e8c25a; --uhd-ink: #16130a; --bd: #3f86f0; --bd-ink: #04101f;
-    --dvd: #9aa1ad; --dvd-ink: #0e1015; --good: #6fd29b; --good-bg: #13291d; --warn: #f2c460; --warn-bg: #2c2410;
+    --dvd: #9aa1ad; --dvd-ink: #0e1015; --dig: #a98be6; --dig-ink: #130a24; --good: #6fd29b; --good-bg: #13291d; --warn: #f2c460; --warn-bg: #2c2410;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0e1015; --surface: #181b23; --ink: #eceef3; --muted: #9aa1b0; --line: #2a2f3b;
   --accent: #ff5d50; --accent-ink: #160605; --uhd: #e8c25a; --uhd-ink: #16130a; --bd: #3f86f0; --bd-ink: #04101f;
-  --dvd: #9aa1ad; --dvd-ink: #0e1015; --good: #6fd29b; --good-bg: #13291d; --warn: #f2c460; --warn-bg: #2c2410;
+  --dvd: #9aa1ad; --dvd-ink: #0e1015; --dig: #a98be6; --dig-ink: #130a24; --good: #6fd29b; --good-bg: #13291d; --warn: #f2c460; --warn-bg: #2c2410;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -72,7 +72,8 @@ h1 { font: 700 30px/1 var(--display); letter-spacing: .02em; text-transform: upp
 .item .sub.match { color: var(--accent); font-weight: 500; }
 .badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .fmt { font: 700 11px/1 var(--display); letter-spacing: .06em; padding: 4px 6px; border-radius: 4px; text-transform: uppercase; white-space: nowrap; }
-.fmt.uhd { background: var(--uhd); color: var(--uhd-ink); } .fmt.bluray { background: var(--bd); color: var(--bd-ink); } .fmt.dvd { background: var(--dvd); color: var(--dvd-ink); }
+.fmt.uhd { background: var(--uhd); color: var(--uhd-ink); } .fmt.bluray { background: var(--bd); color: var(--bd-ink); } .fmt.dvd { background: var(--dvd); color: var(--dvd-ink); } .fmt.digital { background: var(--dig); color: var(--dig-ink); }
+.item .spine.digital { background: var(--dig); }
 .prio { font-size: 11px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
 .empty, .note { border: 1px dashed var(--line); border-radius: 12px; padding: 22px 18px; color: var(--muted); text-align: center; }
 .empty strong { display: block; color: var(--ink); font: 700 18px var(--display); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 4px; }
@@ -102,6 +103,7 @@ h1 { font: 700 30px/1 var(--display); letter-spacing: .02em; text-transform: upp
 .fmtpick button[aria-pressed="true"].uhd { background: var(--uhd); color: var(--uhd-ink); border-color: var(--uhd); }
 .fmtpick button[aria-pressed="true"].bluray { background: var(--bd); color: var(--bd-ink); border-color: var(--bd); }
 .fmtpick button[aria-pressed="true"].dvd { background: var(--dvd); color: var(--dvd-ink); border-color: var(--dvd); }
+.fmtpick button[aria-pressed="true"].digital { background: var(--dig); color: var(--dig-ink); border-color: var(--dig); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .actions .btn { flex: 1; min-width: 140px; }
 .banner { border-radius: 10px; padding: 10px 12px; font-size: 14px; }
@@ -159,6 +161,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
       <button class="chip" data-fmt="uhd" aria-pressed="false">4K</button>
       <button class="chip" data-fmt="bluray" aria-pressed="false">Blu-ray</button>
       <button class="chip" data-fmt="dvd" aria-pressed="false">DVD</button>
+      <button class="chip" data-fmt="digital" aria-pressed="false">Digital</button>
       <button class="chip" data-fmt="bw" aria-pressed="false">B&amp;W</button>
       <select class="sort" id="sort" aria-label="Sort">
         <option value="title">A–Z</option>
@@ -194,9 +197,9 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "8";
-const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" } };
-const FMT_ORDER = ["uhd", "bluray", "dvd"];
+const APP_VERSION = "9";
+const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" }, digital: { label: "Digital Code", short: "Digital" } };
+const FMT_ORDER = ["uhd", "bluray", "dvd", "digital"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
 const AI_MODEL = "claude-haiku-5-5";
 
@@ -291,7 +294,7 @@ function render() {
     const mins = c.reduce((t, m) => t + (Number(m.runtime) || 0), 0);
     st.append(el("span", {}, el("b", { text: c.length }), c.length === 1 ? " movie" : " movies"),
       el("span", {}, el("b", { text: count("uhd") }), " 4K"), el("span", {}, el("b", { text: count("bluray") }), " Blu-ray"),
-      el("span", {}, el("b", { text: count("dvd") }), " DVD"), el("span", {}, el("b", { text: w.length }), " wanted"),
+      el("span", {}, el("b", { text: count("dvd") }), " DVD"), count("digital") ? el("span", {}, el("b", { text: count("digital") }), " with digital") : null, el("span", {}, el("b", { text: w.length }), " wanted"),
       mins >= 60 ? el("span", {}, el("b", { text: Math.round(mins / 60).toLocaleString() }), " hours of film") : null);
   }
 
@@ -390,7 +393,7 @@ function movieForm(info, kind) {
   const node = el("div", { style: "display:flex;flex-direction:column;gap:12px" },
     el("div", { class: "field" }, el("label", { for: "f-title" }, "Title"), f.title, matchBox),
     el("div", { class: "two" }, field("f-year", "Year", f.year), field("f-upc", "Barcode (UPC)", f.upc)),
-    el("div", { class: "field" }, el("span", { class: "lbl" }, kind === "wishlist" ? "Format wanted" : "Format (every disc in the case)"), f.formats),
+    el("div", { class: "field" }, el("span", { class: "lbl" }, kind === "wishlist" ? "Format wanted" : "Format (everything in the case)"), f.formats),
     el("div", { class: "two" }, field("f-runtime", "Runtime (min)", f.runtime), field("f-aspect", "Aspect ratio", f.aspect)),
     el("div", { class: "two" }, field("f-color", "Color", f.color), field("f-edition", "Edition", f.edition)),
     field("f-director", "Director", f.director), field("f-cast", "Cast", f.cast),
@@ -802,6 +805,8 @@ function parseCaseText(text) {
   if (/\b4\s*k\b|ultra\s*hd|\buhd\b/i.test(flat)) f.push("uhd");
   if (/blu[\s-]*ray/i.test(flat.replace(/(?:4\s*k\s*)?ultra\s*hd\s*blu[\s-]*ray/gi, ""))) f.push("bluray");
   if (/\bdvd\b/i.test(flat)) f.push("dvd");
+  // A digital code or copy, not "Dolby Digital", "Digital Audio" or "Digitally Restored".
+  if (/\bdigital\s*(?:hd|code|copy|4k)\b|\bultra\s*violet\b|\bmovies\s*anywhere\b|\+\s*digital\b|\bdigital\s*\+/i.test(flat)) f.push("digital");
   if (f.length) out.formats = f;
   // edition
   const ed = flat.match(/\b(steelbook|criterion collection|(?:co)?llector'?s ed[a-z]*|ultimate collector'?s|limited edition|special edition|\d{2}(?:th|st|nd|rd) anniversary(?: edition)?|director'?s cut|extended edition|ultimate edition)\b/i);
@@ -998,7 +1003,7 @@ async function aiCall(content, maxTokens) {
   if (!r.ok) throw { status: r.status };
   const j = await r.json(); return (j.content || []).map((c) => c.text || "").join("");
 }
-const FIELDS_SPEC = '"title": string|null, "year": number|null, "formats": ["uhd"|"bluray"|"dvd"], "edition": string|null, "director": string|null, "cast": [string], "runtime": number|null, "aspect": string|null, "color": "color"|"bw"|"mixed"|null';
+const FIELDS_SPEC = '"title": string|null, "year": number|null, "formats": ["uhd"|"bluray"|"dvd"|"digital"], "edition": string|null, "director": string|null, "cast": [string], "runtime": number|null, "aspect": string|null, "color": "color"|"bw"|"mixed"|null';
 function cleanAi(j) {
   if (!j || typeof j !== "object") return null;
   return { title: typeof j.title === "string" ? j.title : null, year: Number(j.year) > 1800 ? Number(j.year) : null,
@@ -1012,7 +1017,7 @@ async function aiFromPhotos(blobs, upc) {
   const imgs = await Promise.all(blobs.map(async (b) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: await blobToB64(b) } })));
   const text = await aiCall([...imgs, { type: "text", text:
     "These are photos of a home-video release case (DVD, Blu-ray or 4K UHD). " + (upc ? `Its barcode is ${upc}. ` : "") +
-    "Identify the film and release. formats lists every disc in the case ('4K Ultra HD' = uhd, 'Blu-ray' = bluray, 'DVD' = dvd; ignore digital codes). runtime (minutes) and aspect (like 2.39:1) come from the back-cover specs when printed, otherwise the film's usual values. color is bw for black-and-white films, mixed for both, else color. cast is up to 8 top-billed actors. " +
+    "Identify the film and release. formats lists everything in the case ('4K Ultra HD' = uhd, 'Blu-ray' = bluray, 'DVD' = dvd, a digital code or copy such as Digital HD, UltraViolet or Movies Anywhere = digital; Dolby Digital audio is not a digital code). runtime (minutes) and aspect (like 2.39:1) come from the back-cover specs when printed, otherwise the film's usual values. color is bw for black-and-white films, mixed for both, else color. cast is up to 8 top-billed actors. " +
     `Reply with JSON only: {${FIELDS_SPEC}, "upc": string|null}. If it isn't a movie case, title is null.` }]);
   const m = text.match(/\{[\s\S]*\}/); return m ? cleanAi(JSON.parse(m[0])) : null;
 }

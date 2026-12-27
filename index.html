@@ -229,7 +229,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "21";
+const APP_VERSION = "22";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" }, digital: { label: "Digital Code", short: "Digital" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd", "digital"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -273,7 +273,19 @@ async function loadAll() {
   S.collection = await Store.all("collection");
   S.wishlist = await Store.all("wishlist");
   for (const row of await Store.all("settings")) S.settings[row.id] = row.value;
-  S.ready = true; render();
+  S.ready = true; render(); writeUpdatePref();
+}
+/* Automatic updates. The offline helper (sw.js) reads this flag from its own storage: when it's off, the app keeps
+   running the copy saved on this phone and turns away new versions until it's switched back on. */
+const UPDATE_PREFS = "movie-shelf-prefs";
+const autoUpdateOn = () => S.settings.autoUpdate !== false;
+async function writeUpdatePref() {
+  try { if (!("caches" in self)) return; const c = await caches.open(UPDATE_PREFS);
+    await c.put("prefs", new Response(JSON.stringify({ autoUpdate: autoUpdateOn(), version: APP_VERSION }), { headers: { "content-type": "application/json" } })); } catch (e) {}
+}
+async function setAutoUpdate(on) {
+  await setSetting("autoUpdate", on); await writeUpdatePref();
+  if (on && "serviceWorker" in navigator) { try { const r = await navigator.serviceWorker.getRegistration(); if (r) await r.update(); } catch (e) {} }
 }
 async function setSetting(k, v) { S.settings[k] = v; try { await Store.put("settings", { id: k, value: v }); } catch (e) {} }
 let askedPersist = false;
@@ -1579,6 +1591,14 @@ function openSettings() {
       wdBulk.disabled = false;
       if (!/Couldn't/.test(wdRes.textContent)) wdRes.textContent = `Filled in ${filled}.` + (unsure ? ` ${unsure} need a year or a closer title match. Open them and pick from the suggestions.` : "");
     } }, "Fill in missing details");
+    const upOn = el("input", { type: "checkbox", id: "set-up", checked: autoUpdateOn() });
+    const upHint = el("p", { class: "hint" });
+    const upText = () => { upHint.textContent = autoUpdateOn()
+      ? "New versions install by themselves the next time you open the app with internet. Your movies are never touched by an update."
+      : `Staying on version ${APP_VERSION}. New versions won't install until you turn this back on. Your movies and wishlist aren't affected either way.`; };
+    upText();
+    upOn.addEventListener("change", async () => { await setAutoUpdate(upOn.checked); upText();
+      toast(upOn.checked ? (navigator.onLine ? "Updates are on. If there's a newer version, the app will reload with it." : "Updates are on. The newest version will install next time you're online.") : `Updates are off. You'll stay on version ${APP_VERSION}.`); });
     const last = S.settings.lastBackup ? new Date(S.settings.lastBackup).toLocaleDateString() : "never";
     s.append(sheetHead("Settings"),
       el("div", { class: "field" }, el("label", { for: "set-name" }, "Wishlist name when you share it"), listName),
@@ -1593,8 +1613,10 @@ function openSettings() {
       el("div", { class: "set" }, el("h3", { text: "AI fill-in (optional)" }),
         el("label", { class: "switch", for: "set-ai" }, "Use AI to read cases and fill in details", aiOn),
         aiBox),
+      el("div", { class: "set" }, el("h3", { text: "Updates" }),
+        el("label", { class: "switch", for: "set-up" }, "Automatic updates", upOn), upHint),
       el("div", { class: "set" }, el("h3", { text: "About" }),
-        el("p", { class: "small" }, `${APP_NAME}, version ${APP_VERSION}. This version supports movies only; TV seasons and series aren't supported. Your collection and wishlist are stored on this device and never uploaded. Barcode scanning and text reading run on your phone. Movie details lookups send only the title or names being looked up to Wikidata (public-domain data, CC0). Open-source components: ZXing (Apache 2.0), Tesseract.js (Apache 2.0) and Tesseract English data (Apache 2.0); see the licenses folder.`),
+        el("p", { class: "small" }, `${APP_NAME}, version ${APP_VERSION}${autoUpdateOn() ? "" : " (automatic updates off)"}. This version supports movies only; TV seasons and series aren't supported. Your collection and wishlist are stored on this device and never uploaded. Barcode scanning and text reading run on your phone. Movie details lookups send only the title or names being looked up to Wikidata (public-domain data, CC0). Open-source components: ZXing (Apache 2.0), Tesseract.js (Apache 2.0) and Tesseract English data (Apache 2.0); see the licenses folder.`),
         !Store.saved ? el("p", { class: "small", text: "Saving is unavailable in this browser window." }) : null));
     aiBox.append(
       el("p", { class: "hint" }, "Paste your own Anthropic API key. Photos you scan and titles you look up are sent to Anthropic to fill in details, and Anthropic bills your account per request. Your collection itself stays on this phone. Get a key at console.anthropic.com."),

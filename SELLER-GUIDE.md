@@ -57,6 +57,8 @@ Replace the PNGs in `icons/` with your own artwork, at the same sizes.
 
 Upload the changed files, then change `VERSION` in `sw.js` (for example to `movie-shelf-v2`). Without that step, people who already have the app keep the old version.
 
+Buyers can turn off **Settings > Updates > Automatic updates**. Their app then stays on the version they have, works offline as before, and turns away new versions until they switch it back on. If a phone clears its saved website data, the app reloads whatever version is online at your link, so keep the link working.
+
 ## 6. How the features work
 
 - **Adding a movie:** Scan a movie opens the camera straight away for a photo of the back of the case. If the back isn't enough to identify the film, the app asks for the front cover. Barcode scanning is optional: a "Scan barcode (optional)" button reads it with the live camera, and the barcode is also read from the back photo when it's sharp enough. Barcodes are used to spot duplicates; there's no online barcode lookup.

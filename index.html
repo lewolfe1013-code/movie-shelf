@@ -415,6 +415,7 @@ function movieForm(info, kind) {
     const t = ++matchToken; matchBox.textContent = ""; matchBox.append(el("div", { class: "status" }, el("div", { class: "spin" }), el("span", { text: `Getting details for ${m.label}…` })));
     try {
       const d = await filmDetails(m.id); if (t !== matchToken) return;
+      if (d && !d.title) d.title = m.label;
       matchBox.hidden = true; matchBox.textContent = "";
       if (d) { fill({ ...d, title: null }); if (d.title) { f.title.value = d.title; } confirm(); }
       if (onPicked) onPicked(d);
@@ -812,6 +813,9 @@ const WD_FILM_TYPES = "P31=Q11424|P31=Q24869|P31=Q202866|P31=Q29168811";   // fi
 const WD_BW = "Q838368", WD_COLOR = "Q22006653";
 const lookupOn = () => S.settings.lookupOn !== false && navigator.onLine;
 const wdCache = new Map();
+/* Wikidata often keeps names and titles under the language-neutral "mul" label rather than an English one. */
+const wdLabel = (e) => (e && e.labels && ((e.labels.en && e.labels.en.value) || (e.labels.mul && e.labels.mul.value))) || "";
+const wdDesc = (e) => (e && e.descriptions && ((e.descriptions.en && e.descriptions.en.value) || (e.descriptions.mul && e.descriptions.mul.value))) || "";
 async function wdGet(params) {
   const u = WD_API + "?" + new URLSearchParams({ ...params, format: "json", origin: "*" });
   if (wdCache.has(u)) return wdCache.get(u);
@@ -848,8 +852,8 @@ async function findPerson(name) { const r = await findPersonRole(name); return r
 async function labelsFor(ids) {
   const out = {}; ids = [...new Set(ids)].filter(Boolean);
   for (let i = 0; i < ids.length; i += 50) {
-    const j = await wdGet({ action: "wbgetentities", ids: ids.slice(i, i + 50).join("|"), props: "labels|descriptions", languages: "en" });
-    for (const [id, e] of Object.entries(j.entities || {})) out[id] = { label: e.labels && e.labels.en ? e.labels.en.value : "", desc: e.descriptions && e.descriptions.en ? e.descriptions.en.value : "" };
+    const j = await wdGet({ action: "wbgetentities", ids: ids.slice(i, i + 50).join("|"), props: "labels|descriptions", languages: "en|mul", languagefallback: "1" });
+    for (const [id, e] of Object.entries(j.entities || {})) out[id] = { label: wdLabel(e), desc: wdDesc(e) };
   }
   return out;
 }
@@ -868,7 +872,7 @@ async function filmsByIds(ids) {
 }
 const claimVals = (e, p) => ((e.claims && e.claims[p]) || []).filter((c) => c.rank !== "deprecated" && c.mainsnak && c.mainsnak.datavalue).map((c) => c.mainsnak.datavalue.value);
 async function filmDetails(id) {
-  const j = await wdGet({ action: "wbgetentities", ids: id, props: "labels|claims", languages: "en" });
+  const j = await wdGet({ action: "wbgetentities", ids: id, props: "labels|claims", languages: "en|mul", languagefallback: "1" });
   const e = j.entities && j.entities[id]; if (!e) return null;
   const dirIds = claimVals(e, "P57").map((v) => v.id).slice(0, 3);
   const castIds = claimVals(e, "P161").map((v) => v.id).slice(0, 8);
@@ -886,7 +890,7 @@ async function filmDetails(id) {
   for (const a of arIds) { const m = String((lab[a] && lab[a].label) || "").match(/([12])[.,](\d{1,2})\s*:\s*1/); if (m) { aspect = `${m[1]}.${m[2].padEnd(2, "0")}:1`; break; } }
   const bw = colorIds.includes(WD_BW), col = colorIds.includes(WD_COLOR);
   const name = (x) => (lab[x] && lab[x].label) || null;
-  return { title: e.labels && e.labels.en ? e.labels.en.value : null, year: years.length ? Math.min(...years) : null, runtime, aspect,
+  return { title: wdLabel(e) || null, year: years.length ? Math.min(...years) : null, runtime, aspect,
     color: bw && col ? "mixed" : bw ? "bw" : col ? "color" : null,
     director: dirIds.map(name).filter(Boolean).join(" & ") || null, cast: castIds.map(name).filter(Boolean) };
 }
@@ -1043,6 +1047,7 @@ function openReview(seed, decoded, firstPhoto) {
         if (clear) {
           const det = await filmDetails(top.id); if (token !== sheetToken) return;
           if (det) {
+            if (!det.title) det.title = top.label;
             form.fill(det); form.confirm();
             refreshMatches(); choices.textContent = "";
             form.showMatches(list.slice(1), `Filled in as ${det.title}${det.year ? " (" + det.year + ")" : ""}. Not right? Tap the correct one:`);

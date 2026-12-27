@@ -15,15 +15,14 @@ From then on, open Movie Shelf from its Home Screen icon. It works without inter
 
 **Movies only for now:** this version supports movies on DVD, Blu-ray and 4K UHD. TV seasons and series aren't supported, and the app tells you if you scan one.
 
-1. Tap **Scan a movie** and allow the camera.
-2. Hold the barcode inside the box. It scans on its own.
-3. Tap **Back cover** and take a photo of the whole back. The app reads the description and specs, works out which movie it is, and fills in the title, year, director, cast, runtime, aspect ratio and color.
-4. If it shows a few possible matches under the title instead, tap the right one.
-5. Tap the formats if needed (4K UHD, Blu-ray, DVD, Digital Code), check the details, then tap **Add to collection** or **Add to wishlist**.
+1. Tap **Scan a movie**. The camera opens: take a photo of the whole back of the case.
+2. The app reads the description and specs, works out which movie it is, and fills in the title, year, director, cast, runtime, aspect ratio, color and formats. It also reads the barcode from the photo when it can.
+3. If it can't be sure from the back, it asks for a photo of the front cover. If it shows a few possible matches under the title, tap the right one.
+4. Tap any formats it missed, check the details, then tap **Add to collection** or **Add to wishlist**.
 
-Front cover and spine photos help when the title is in plain lettering. Stylized title art often can't be read, so the back cover is the most reliable.
+**Scan barcode (optional)** uses the live camera to read the barcode, which is handy for spotting duplicates in a store.
 
-If you scan something you already own, the app tells you, which is handy in a store. You can also tap **Type it** to add a movie by hand.
+If you scan something you already own, the app tells you, which is handy in a store. Tap **Type it** to add a movie by hand; typing a title shows matches to tap.
 
 ## Can't decide what to watch?
 

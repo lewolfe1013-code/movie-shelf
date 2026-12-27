@@ -1,0 +1,33 @@
+# Welcome to Movie Shelf
+
+Movie Shelf keeps track of your DVDs, Blu-rays and 4K discs and lets you share a wishlist. Everything is stored on your phone. There's no account to make and nothing is uploaded.
+
+**Your app link:** `https://YOUR-LINK-HERE`
+
+## Install it (1 minute)
+
+**iPhone:** open the link in **Safari**, tap the Share button, then **Add to Home Screen**.
+**Android:** open the link in **Chrome**, tap the ⋮ menu, then **Install app** (or **Add to Home screen**).
+
+From then on, open Movie Shelf from its Home Screen icon. It works without internet.
+
+## Add your movies
+
+1. Tap **Scan a movie** and allow the camera.
+2. Hold the barcode inside the box. It scans on its own.
+3. Tap **Back cover** and take a photo. The app reads the runtime, aspect ratio, color, formats and cast off the case. Tap **Front cover** to read the title.
+4. Check the details, then tap **Add to collection** or **Add to wishlist**.
+
+If you scan something you already own, the app tells you, which is handy in a store. You can also tap **Type it** to add a movie by hand.
+
+## Share your wishlist
+
+Open the **Wishlist** tab and tap **Share wishlist**. It goes out as a message.
+
+## Back up your shelf
+
+Your movies live only on this phone. Now and then, open **Settings** (top right), tap **Save backup file** and keep the file somewhere safe, such as iCloud Drive, Google Drive or email. On a new phone, tap **Restore from file**.
+
+## Optional: AI fill-in
+
+If you have an Anthropic API key, paste it in **Settings → AI fill-in**. The app can then identify a movie from a photo of the case and fill in every detail. Anthropic charges your account a small amount per lookup. Your collection still stays on your phone.

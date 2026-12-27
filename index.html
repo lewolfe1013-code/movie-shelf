@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Movie Shelf</title>
+<meta name="theme-color" content="#0e1015">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Movie Shelf">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="vendor/zxing.min.js"></script>
+<script src="vendor/tesseract.min.js"></script>
+<style>
+@font-face { font-family: "Oswald"; font-weight: 600; font-display: swap; src: url("fonts/oswald-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Oswald"; font-weight: 700; font-display: swap; src: url("fonts/oswald-latin-700-normal.woff2") format("woff2"); }
+/* Layout: one-column phone app. Header + tabs, sticky toolbar, list of case "spines", bottom action bar, bottom sheet for scanning and editing. */
+:root {
+  --bg: #eceef2; --surface: #ffffff; --ink: #15171d; --muted: #5b6170; --line: #d6dae2;
+  --accent: #c62f2a; --accent-ink: #ffffff;
+  --uhd: #16130a; --uhd-ink: #e8c25a; --bd: #0b5ad1; --bd-ink: #ffffff; --dvd: #737985; --dvd-ink: #ffffff;
+  --good: #1f7a4a; --good-bg: #e2f3e9; --warn: #8a5a00; --warn-bg: #fdf1d6;
+  --display: "Oswald", "Bahnschrift", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1015; --surface: #181b23; --ink: #eceef3; --muted: #9aa1b0; --line: #2a2f3b;
+    --accent: #ff5d50; --accent-ink: #160605; --uhd: #e8c25a; --uhd-ink: #16130a; --bd: #3f86f0; --bd-ink: #04101f;
+    --dvd: #9aa1ad; --dvd-ink: #0e1015; --good: #6fd29b; --good-bg: #13291d; --warn: #f2c460; --warn-bg: #2c2410;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1015; --surface: #181b23; --ink: #eceef3; --muted: #9aa1b0; --line: #2a2f3b;
+  --accent: #ff5d50; --accent-ink: #160605; --uhd: #e8c25a; --uhd-ink: #16130a; --bd: #3f86f0; --bd-ink: #04101f;
+  --dvd: #9aa1ad; --dvd-ink: #0e1015; --good: #6fd29b; --good-bg: #13291d; --warn: #f2c460; --warn-bg: #2c2410;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.45 var(--body); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 680px; margin: 0 auto; padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 130px max(16px, env(safe-area-inset-left)); }
+header { padding: 20px 0 8px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+h1 { font: 700 30px/1 var(--display); letter-spacing: .02em; text-transform: uppercase; margin: 0 0 6px; text-wrap: balance; }
+.stats { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.stats b { color: var(--ink); font-weight: 600; }
+.icon-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; width: 40px; height: 40px; display: grid; place-items: center; flex: none; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--line); padding: 4px; border-radius: 12px; margin: 10px 0 10px; }
+.tabs button { border: 0; background: transparent; padding: 9px 8px; border-radius: 9px; font: 600 15px var(--display); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.tabs .n { font-family: var(--body); font-size: 12px; font-variant-numeric: tabular-nums; opacity: .8; margin-left: 4px; }
+.toolbar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0 10px; display: flex; flex-direction: column; gap: 8px; }
+.search { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 500; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.sort { margin-left: auto; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 10px; font-size: 13px; }
+.list { display: flex; flex-direction: column; gap: 6px; }
+.item { display: grid; grid-template-columns: 6px 1fr auto; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 10px 0; text-align: left; width: 100%; overflow: hidden; }
+.item .spine { align-self: stretch; margin: -10px 0; background: var(--dvd); }
+.item .spine.uhd { background: var(--uhd); } .item .spine.bluray { background: var(--bd); }
+.item .t { font-weight: 600; overflow-wrap: anywhere; }
+.item .sub { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.item .sub.match { color: var(--accent); font-weight: 500; }
+.badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.fmt { font: 700 11px/1 var(--display); letter-spacing: .06em; padding: 4px 6px; border-radius: 4px; text-transform: uppercase; white-space: nowrap; }
+.fmt.uhd { background: var(--uhd); color: var(--uhd-ink); } .fmt.bluray { background: var(--bd); color: var(--bd-ink); } .fmt.dvd { background: var(--dvd); color: var(--dvd-ink); }
+.prio { font-size: 11px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+.empty, .note { border: 1px dashed var(--line); border-radius: 12px; padding: 22px 18px; color: var(--muted); text-align: center; }
+.empty strong { display: block; color: var(--ink); font: 700 18px var(--display); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 4px; }
+.note { text-align: left; border-style: solid; background: var(--surface); padding: 12px 14px; font-size: 13px; margin-bottom: 10px; }
+.note .row { margin-top: 8px; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: linear-gradient(transparent, var(--bg) 30%); padding: 18px 16px calc(14px + env(safe-area-inset-bottom)); }
+.bar .in { max-width: 680px; margin: 0 auto; display: flex; gap: 8px; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 16px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); flex: 1; font: 700 17px var(--display); letter-spacing: .05em; text-transform: uppercase; }
+.btn.small { padding: 7px 12px; border-radius: 9px; font-size: 13px; }
+.btn.danger { color: var(--accent); }
+.btn:disabled { opacity: .5; cursor: default; }
+.scrim { position: fixed; inset: 0; background: rgba(5,6,10,.55); z-index: 20; display: none; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; background: var(--surface); border-radius: 18px 18px 0 0; max-height: 94%; overflow-y: auto; padding: 8px 16px calc(18px + env(safe-area-inset-bottom)); display: none; }
+.open .scrim, .open .sheet { display: block; }
+.sheet .in { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 4px auto 6px; }
+.sheet h2 { font: 700 22px/1.1 var(--display); text-transform: uppercase; letter-spacing: .03em; margin: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sheet h3 { font: 700 15px var(--display); text-transform: uppercase; letter-spacing: .05em; margin: 6px 0 0; }
+.x { border: 0; background: transparent; font-size: 28px; line-height: 1; color: var(--muted); padding: 0 4px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label, .lbl { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.field input, .field textarea, .field select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); width: 100%; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fmtpick { display: flex; gap: 6px; flex-wrap: wrap; }
+.fmtpick button { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 12px; font: 700 14px var(--display); letter-spacing: .05em; text-transform: uppercase; }
+.fmtpick button[aria-pressed="true"].uhd { background: var(--uhd); color: var(--uhd-ink); border-color: var(--uhd); }
+.fmtpick button[aria-pressed="true"].bluray { background: var(--bd); color: var(--bd-ink); border-color: var(--bd); }
+.fmtpick button[aria-pressed="true"].dvd { background: var(--dvd); color: var(--dvd-ink); border-color: var(--dvd); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions .btn { flex: 1; min-width: 140px; }
+.banner { border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.banner.good { background: var(--good-bg); color: var(--good); } .banner.warn { background: var(--warn-bg); color: var(--warn); }
+.banner b { font-weight: 600; }
+.hint { color: var(--muted); font-size: 13px; margin: 0; }
+.status { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); min-height: 22px; }
+.spin { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: sp 0.8s linear infinite; flex: none; }
+@keyframes sp { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+.cam { position: relative; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+.cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cam .frame { position: absolute; left: 10%; right: 10%; top: 32%; bottom: 32%; border: 3px solid rgba(255,255,255,.9); border-radius: 10px; box-shadow: 0 0 0 999px rgba(0,0,0,.35); }
+.cam .frame::after { content: ""; position: absolute; left: 6%; right: 6%; top: 50%; height: 2px; background: #ff5d50; }
+.cam .camnote { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; }
+.photos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.photos label.btn { cursor: pointer; padding: 14px 10px; flex-direction: column; gap: 2px; }
+.photos label small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.photos input, .fileinput { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.thumbs { display: flex; gap: 8px; flex-wrap: wrap; }
+.thumbs img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 14px; border-radius: 10px; font-size: 14px; z-index: 30; display: none; max-width: calc(100% - 32px); }
+.set { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.small { font-size: 12px; color: var(--muted); }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="h1">Movie Shelf</h1>
+      <div class="stats" id="stats">Opening your shelf…</div>
+    </div>
+    <button class="icon-btn" id="setBtn" aria-label="Settings and backup">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></g><g fill="currentColor"><circle cx="7" cy="5" r="2.2"/><circle cx="13" cy="10" r="2.2"/><circle cx="8" cy="15" r="2.2"/></g></svg>
+    </button>
+  </header>
+  <div class="tabs" role="tablist" id="tabs">
+    <button role="tab" id="tab-collection" aria-selected="true" data-tab="collection">Collection<span class="n" id="n-collection"></span></button>
+    <button role="tab" id="tab-wishlist" aria-selected="false" data-tab="wishlist">Wishlist<span class="n" id="n-wishlist"></span></button>
+  </div>
+  <div id="notes"></div>
+  <div class="toolbar">
+    <input class="search" id="q" type="search" placeholder="Search titles, actors, directors" autocomplete="off">
+    <div class="row" id="filters">
+      <button class="chip" data-fmt="all" aria-pressed="true">All</button>
+      <button class="chip" data-fmt="uhd" aria-pressed="false">4K</button>
+      <button class="chip" data-fmt="bluray" aria-pressed="false">Blu-ray</button>
+      <button class="chip" data-fmt="dvd" aria-pressed="false">DVD</button>
+      <button class="chip" data-fmt="bw" aria-pressed="false">B&amp;W</button>
+      <select class="sort" id="sort" aria-label="Sort">
+        <option value="title">A–Z</option>
+        <option value="recent">Recently added</option>
+        <option value="year">Release year</option>
+        <option value="runtime">Longest first</option>
+        <option value="runtime-asc">Shortest first</option>
+      </select>
+    </div>
+  </div>
+  <div class="list" id="list"></div>
+</div>
+
+<div class="bar" id="bar">
+  <div class="in">
+    <button class="btn primary" id="scanBtn">
+      <svg width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"><g fill="currentColor"><rect x="1" y="2" width="2" height="14"/><rect x="5" y="2" width="1" height="14"/><rect x="8" y="2" width="3" height="14"/><rect x="13" y="2" width="1" height="14"/><rect x="16" y="2" width="2" height="14"/><rect x="20" y="2" width="1" height="14"/></g></svg>
+      Scan a movie
+    </button>
+    <button class="btn" id="addBtn">Type it</button>
+  </div>
+</div>
+
+<div id="sheetRoot">
+  <div class="scrim" id="scrim"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="grab"></div>
+    <div class="in" id="sheet"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const APP_NAME = "Movie Shelf";
+const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" } };
+const FMT_ORDER = ["uhd", "bluray", "dvd"];
+const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
+const AI_MODEL = "claude-haiku-5-5";
+
+/* ================= storage: everything stays on this device ================= */
+const Store = (() => {
+  let db = null;
+  const mem = { collection: new Map(), wishlist: new Map(), settings: new Map() };
+  async function open() {
+    try {
+      db = await new Promise((res, rej) => {
+        const r = indexedDB.open("movie-shelf", 1);
+        r.onupgradeneeded = () => { for (const s of ["collection", "wishlist", "settings"]) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: "id" }); };
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("blocked"));
+      });
+      return true;
+    } catch (e) { db = null; return false; }
+  }
+  function req(store, mode, fn) {
+    return new Promise((res, rej) => {
+      const t = db.transaction(store, mode); const r = fn(t.objectStore(store));
+      t.oncomplete = () => res(r ? r.result : undefined); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    });
+  }
+  return {
+    open, get saved() { return !!db; },
+    all: (s) => db ? req(s, "readonly", (o) => o.getAll()) : Promise.resolve([...mem[s].values()]),
+    put: (s, v) => db ? req(s, "readwrite", (o) => o.put(v)) : (mem[s].set(v.id, v), Promise.resolve()),
+    del: (s, id) => db ? req(s, "readwrite", (o) => o.delete(id)) : (mem[s].delete(id), Promise.resolve())
+  };
+})();
+
+const S = {
+  collection: [], wishlist: [], settings: { listName: "", aiOn: false, apiKey: "", hideInstall: false },
+  tab: "collection", q: "", fmt: "all", sort: "title", ready: false
+};
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+async function loadAll() {
+  S.collection = await Store.all("collection");
+  S.wishlist = await Store.all("wishlist");
+  for (const row of await Store.all("settings")) S.settings[row.id] = row.value;
+  S.ready = true; render();
+}
+async function setSetting(k, v) { S.settings[k] = v; try { await Store.put("settings", { id: k, value: v }); } catch (e) {} }
+let askedPersist = false;
+async function upsert(kind, item) {
+  await Store.put(kind, item);
+  const arr = S[kind]; const i = arr.findIndex((m) => m.id === item.id);
+  if (i >= 0) arr[i] = item; else arr.push(item);
+  if (!askedPersist && navigator.storage && navigator.storage.persist) { askedPersist = true; navigator.storage.persist().catch(() => {}); }
+  render();
+}
+async function removeItem(kind, id) { await Store.del(kind, id); S[kind] = S[kind].filter((m) => m.id !== id); render(); }
+
+/* ================= helpers ================= */
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return n;
+}
+function fold(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+function sortKey(t) { return fold(t).replace(/^(the|a|an)\s+/, "").replace(/[^a-z0-9 ]/g, ""); }
+function norm(t) { return sortKey(t).replace(/\s+/g, " ").trim(); }
+function normUpc(u) { let d = String(u || "").replace(/\D/g, ""); if (d.length === 13 && d[0] === "0") d = d.slice(1); return d; }
+function fmtList(f) { return FMT_ORDER.filter((k) => (f || []).includes(k)); }
+function fmtLabels(f) { return fmtList(f).map((k) => FORMATS[k].label).join(" + "); }
+function fmtRuntime(n) { n = Number(n); if (!n) return ""; const h = Math.floor(n / 60), m = n % 60; return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m} min`; }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast._t); toast._t = setTimeout(() => (t.style.display = "none"), 2800); }
+function findMatches(info) {
+  const u = normUpc(info.upc), t = norm(info.title);
+  const hit = (m) => (u && m.upc && normUpc(m.upc) === u) || (t && norm(m.title) === t && (!info.year || !m.year || Number(info.year) === Number(m.year)));
+  return { owned: S.collection.filter(hit), wanted: S.wishlist.filter(hit) };
+}
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+/* ================= list rendering ================= */
+function render() {
+  const c = S.collection, w = S.wishlist;
+  $("n-collection").textContent = S.ready ? c.length : ""; $("n-wishlist").textContent = S.ready ? w.length : "";
+  for (const b of $("tabs").querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.tab === S.tab));
+
+  const st = $("stats"); st.textContent = "";
+  if (S.ready) {
+    const count = (k) => c.filter((m) => (m.formats || []).includes(k)).length;
+    const mins = c.reduce((t, m) => t + (Number(m.runtime) || 0), 0);
+    st.append(el("span", {}, el("b", { text: c.length }), c.length === 1 ? " movie" : " movies"),
+      el("span", {}, el("b", { text: count("uhd") }), " 4K"), el("span", {}, el("b", { text: count("bluray") }), " Blu-ray"),
+      el("span", {}, el("b", { text: count("dvd") }), " DVD"), el("span", {}, el("b", { text: w.length }), " wanted"),
+      mins >= 60 ? el("span", {}, el("b", { text: Math.round(mins / 60).toLocaleString() }), " hours of film") : null);
+  }
+
+  const notes = $("notes"); notes.textContent = "";
+  if (S.ready && !Store.saved) notes.append(el("div", { class: "banner warn" }, el("b", { text: "This browser won't let the app save. " }), "Anything you add disappears when you close it. Open the app in Safari or Chrome, not a private window."));
+  else if (S.ready && !isStandalone() && !S.settings.hideInstall && (c.length + w.length) > 0) notes.append(el("div", { class: "note" },
+    isIOS() ? "Add this app to your Home Screen so your shelf stays put: tap Share, then Add to Home Screen." : "Install this app so your shelf stays put: open your browser menu and choose Install app or Add to Home screen.",
+    el("div", { class: "row" }, el("button", { class: "btn small", onclick: () => { setSetting("hideInstall", true); render(); } }, "Got it"))));
+  if (S.ready && S.tab === "wishlist" && w.length) notes.append(el("div", { class: "note" }, "Send your wishlist to family and friends as a message.",
+    el("div", { class: "row" }, el("button", { class: "btn small", onclick: shareWishlist }, "Share wishlist"))));
+
+  const list = $("list"); list.textContent = "";
+  if (!S.ready) return;
+  const src = S.tab === "collection" ? c : w;
+  const q = norm(S.q); const why = new Map();
+  const rows = src.filter((m) => {
+    if (S.fmt === "bw") { if (m.color !== "bw" && m.color !== "mixed") return false; }
+    else if (S.fmt !== "all" && !(m.formats || []).includes(S.fmt)) return false;
+    if (!q) return true;
+    if (norm(m.title).includes(q) || norm(m.edition).includes(q)) return true;
+    if (m.upc && /\d{4,}/.test(q) && normUpc(m.upc).includes(q.replace(/\D/g, ""))) return true;
+    if (m.director && norm(m.director).includes(q)) { why.set(m.id, "Directed by " + m.director); return true; }
+    const a = (m.cast || []).find((n) => norm(n).includes(q)); if (a) { why.set(m.id, "With " + a); return true; }
+    return false;
+  });
+  rows.sort((a, b) => {
+    const t = sortKey(a.title).localeCompare(sortKey(b.title));
+    if (S.sort === "recent") return (b.addedAt || 0) - (a.addedAt || 0);
+    if (S.sort === "year") return (b.year || 0) - (a.year || 0) || t;
+    if (S.sort === "runtime") return (b.runtime || 0) - (a.runtime || 0) || t;
+    if (S.sort === "runtime-asc") return (a.runtime || 1e9) - (b.runtime || 1e9) || t;
+    if (S.tab === "wishlist" && (a.priority === "must") !== (b.priority === "must")) return a.priority === "must" ? -1 : 1;
+    return t;
+  });
+  if (!src.length) {
+    list.append(S.tab === "collection"
+      ? el("div", { class: "empty" }, el("strong", { text: "Your shelf is empty" }), "Tap Scan a movie and point your camera at the barcode on the back of a case. Then snap the back cover and the app reads the details off it.")
+      : el("div", { class: "empty" }, el("strong", { text: "No wishlist yet" }), "Scan a case in a store, or tap Type it, then choose Add to wishlist."));
+    return;
+  }
+  if (!rows.length) { list.append(el("div", { class: "empty" }, "No matches. Try a different search or filter.")); return; }
+  for (const m of rows) {
+    const f = fmtList(m.formats);
+    const sub = [m.year, m.edition, !q && m.director ? "Dir. " + m.director : null].filter(Boolean).join(" · ");
+    const specs = [fmtRuntime(m.runtime), m.aspect, m.color === "bw" ? "B&W" : m.color === "mixed" ? "Color + B&W" : null].filter(Boolean).join(" · ");
+    list.append(el("button", { class: "item", onclick: () => openEditor(S.tab, m) },
+      el("span", { class: "spine " + (f[0] || "dvd") }),
+      el("span", {}, el("div", { class: "t", text: m.title || "Untitled" }),
+        sub ? el("div", { class: "sub", text: sub }) : null, specs ? el("div", { class: "sub", text: specs }) : null,
+        why.has(m.id) ? el("div", { class: "sub match", text: why.get(m.id) }) : null,
+        m.notes && S.tab === "wishlist" ? el("div", { class: "sub", text: m.notes }) : null),
+      el("span", { class: "badges" }, S.tab === "wishlist" && m.priority === "must" ? el("span", { class: "prio", text: "Must have" }) : null,
+        f.map((k) => el("span", { class: "fmt " + k, text: FORMATS[k].short })))));
+  }
+}
+
+/* ================= sheet ================= */
+let sheetToken = 0;
+function openSheet(build) { stopCamera(); sheetToken++; const s = $("sheet"); s.textContent = ""; build(s, sheetToken); document.body.classList.add("open"); s.parentElement.scrollTop = 0; }
+function closeSheet() { stopCamera(); sheetToken++; document.body.classList.remove("open"); $("sheet").textContent = ""; }
+$("scrim").addEventListener("click", closeSheet);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+const sheetHead = (title) => el("h2", { id: "sheetTitle" }, title, el("button", { class: "x", "aria-label": "Close", onclick: closeSheet }, "×"));
+
+function formatPicker() {
+  const sel = new Set(); const wrap = el("div", { class: "fmtpick", role: "group", "aria-label": "Formats" }); const btns = {};
+  for (const k of FMT_ORDER) {
+    const b = el("button", { type: "button", class: k, id: "fp-" + k, "aria-pressed": "false" }, FORMATS[k].label);
+    b.addEventListener("click", () => { sel.has(k) ? sel.delete(k) : sel.add(k); b.setAttribute("aria-pressed", String(sel.has(k))); wrap.dataset.touched = "1"; });
+    btns[k] = b; wrap.append(b);
+  }
+  wrap.get = () => fmtList([...sel]);
+  wrap.set = (list) => { sel.clear(); for (const k of list || []) if (FORMATS[k]) sel.add(k); for (const k of FMT_ORDER) btns[k].setAttribute("aria-pressed", String(sel.has(k))); };
+  return wrap;
+}
+
+/* Movie form. fill() only writes into fields that are empty or were filled automatically, so it never overwrites what the person typed. */
+function movieForm(info, kind) {
+  const f = {};
+  const input = (id, attrs) => { const i = el("input", { id, autocomplete: "off", ...attrs }); i.addEventListener("input", () => delete i.dataset.auto); return i; };
+  f.title = input("f-title", { type: "text" });
+  f.year = input("f-year", { type: "number", inputmode: "numeric", min: "1888", max: "2100" });
+  f.upc = input("f-upc", { type: "text", inputmode: "numeric" });
+  f.runtime = input("f-runtime", { type: "number", inputmode: "numeric", min: "1", max: "1000", placeholder: "Minutes" });
+  f.aspect = input("f-aspect", { type: "text", placeholder: "2.39:1" });
+  f.edition = input("f-edition", { type: "text", placeholder: "Steelbook, Criterion…" });
+  f.director = input("f-director", { type: "text" });
+  f.notes = input("f-notes", { type: "text", placeholder: kind === "wishlist" ? "Store, price, which cut…" : "Shelf, condition, loaned to…" });
+  f.cast = el("textarea", { id: "f-cast", rows: "2", placeholder: "Separate names with commas" }); f.cast.addEventListener("input", () => delete f.cast.dataset.auto);
+  f.color = el("select", { id: "f-color" }, el("option", { value: "" }, "Not set"), ...Object.entries(COLOR_LABEL).map(([k, v]) => el("option", { value: k }, v)));
+  f.color.addEventListener("change", () => delete f.color.dataset.auto);
+  f.prio = el("select", { id: "f-prio" }, el("option", { value: "nice" }, "Nice to have"), el("option", { value: "must" }, "Must have"));
+  f.formats = formatPicker();
+  const field = (id, label, ctl) => el("div", { class: "field" }, el("label", { for: id }, label), ctl);
+  const node = el("div", { style: "display:flex;flex-direction:column;gap:12px" },
+    field("f-title", "Title", f.title),
+    el("div", { class: "two" }, field("f-year", "Year", f.year), field("f-upc", "Barcode (UPC)", f.upc)),
+    el("div", { class: "field" }, el("span", { class: "lbl" }, kind === "wishlist" ? "Format wanted" : "Format (every disc in the case)"), f.formats),
+    el("div", { class: "two" }, field("f-runtime", "Runtime (min)", f.runtime), field("f-aspect", "Aspect ratio", f.aspect)),
+    el("div", { class: "two" }, field("f-color", "Color", f.color), field("f-edition", "Edition", f.edition)),
+    field("f-director", "Director", f.director), field("f-cast", "Cast", f.cast),
+    kind !== "collection" ? field("f-prio", kind === "wishlist" ? "Priority" : "Wishlist priority", f.prio) : null,
+    field("f-notes", "Notes", f.notes));
+  const canWrite = (ctl) => !String(ctl.value || "").trim() || ctl.dataset.auto === "1";
+  function fill(d, force) {
+    const put = (ctl, v) => { if (v == null || v === "" || (Array.isArray(v) && !v.length)) return; if (force || canWrite(ctl)) { ctl.value = Array.isArray(v) ? v.join(", ") : v; if (!force) ctl.dataset.auto = "1"; } };
+    put(f.title, d.title); put(f.year, d.year); put(f.upc, d.upc ? normUpc(d.upc) : null); put(f.runtime, d.runtime); put(f.aspect, d.aspect);
+    put(f.edition, d.edition); put(f.director, d.director); put(f.cast, d.cast); put(f.color, d.color); put(f.notes, force ? d.notes : null);
+    if (d.formats && d.formats.length) { if (force) f.formats.set(d.formats); else if (!f.formats.dataset.touched) f.formats.set([...new Set([...f.formats.get(), ...d.formats])]); }
+    if (force && d.priority) f.prio.value = d.priority;
+  }
+  fill(info, true);
+  const read = () => ({
+    title: f.title.value.trim(), year: f.year.value ? Number(f.year.value) : null, upc: normUpc(f.upc.value) || null,
+    runtime: f.runtime.value ? Math.round(Number(f.runtime.value)) || null : null, aspect: f.aspect.value.trim() || null,
+    color: f.color.value || null, edition: f.edition.value.trim() || null, director: f.director.value.trim() || null,
+    cast: f.cast.value.split(/[,\n]/).map((n) => n.trim()).filter(Boolean).slice(0, 12), notes: f.notes.value.trim() || null,
+    priority: f.prio.value, formats: f.formats.get()
+  });
+  return { node, read, fill, focus: () => f.title.focus() };
+}
+
+function clean(d, kind, prev) {
+  const out = { id: (prev && prev.id) || uid(), addedAt: (prev && prev.addedAt) || Date.now(), title: d.title, year: d.year || null, upc: d.upc || null,
+    formats: d.formats || [], runtime: d.runtime || null, aspect: d.aspect || null, color: COLOR_LABEL[d.color] ? d.color : null,
+    edition: d.edition || null, director: d.director || null, cast: d.cast || [], notes: d.notes || null };
+  if (kind === "wishlist") out.priority = d.priority === "must" ? "must" : "nice";
+  return out;
+}
+let busy = false;
+async function saveTo(kind, d, prev) {
+  if (busy) return false;
+  if (!d.title) { toast("Add a title first."); return false; }
+  busy = true;
+  try { await upsert(kind, clean(d, kind, prev)); return true; }
+  catch (e) { toast(e && e.name === "QuotaExceededError" ? "Your phone is out of space for the app. Free some space and try again." : "Couldn't save. Try again."); return false; }
+  finally { busy = false; }
+}
+
+function openEditor(kind, m) {
+  openSheet((s) => {
+    const form = movieForm(m, kind); let armed = false;
+    const del = el("button", { class: "btn danger", type: "button" }, "Delete");
+    del.addEventListener("click", async () => { if (!armed) { armed = true; del.textContent = "Tap again to delete"; return; } await removeItem(kind, m.id); closeSheet(); toast("Deleted."); });
+    const ai = aiReady() ? el("button", { class: "btn", type: "button", onclick: async (e) => {
+      const b = e.currentTarget; b.disabled = true; b.textContent = "Looking it up…";
+      try { const r = await aiLookupText([form.read()]); if (r[0]) form.fill(r[0]); toast(r[0] ? "Filled in empty fields." : "Couldn't find that movie."); }
+      catch (err) { toast(aiErrorText(err)); }
+      b.disabled = false; b.textContent = "Fill empty fields with AI";
+    } }, "Fill empty fields with AI") : null;
+    s.append(sheetHead(kind === "wishlist" ? "Wishlist item" : "In your collection"), form.node,
+      el("div", { class: "actions" },
+        el("button", { class: "btn primary", type: "button", onclick: async () => { if (await saveTo(kind, form.read(), m)) { closeSheet(); toast("Saved."); } } }, "Save"),
+        kind === "wishlist" ? el("button", { class: "btn", type: "button", onclick: async () => {
+          const d = form.read(); if (await saveTo("collection", d)) { await removeItem("wishlist", m.id); closeSheet(); toast(`Moved ${d.title} to your collection.`); }
+        } }, "Got it: move to collection") : null),
+      el("div", { class: "actions" }, ai, del));
+  });
+}
+
+function addButtons(form, getWanted) {
+  const rmId = "rmwish"; let rmBox = null; const holder = el("div", {});
+  const refresh = () => { holder.textContent = ""; const w = getWanted(); if (w.length) { rmBox = el("input", { type: "checkbox", id: rmId, checked: true }); holder.append(el("label", { class: "check", for: rmId }, rmBox, "Take it off my wishlist when I add it")); } else rmBox = null; };
+  refresh();
+  const toC = el("button", { class: "btn primary", type: "button", onclick: async () => {
+    const d = form.read(); const w = getWanted();
+    if (await saveTo("collection", d)) { if (rmBox && rmBox.checked) for (const x of w) await removeItem("wishlist", x.id); closeSheet(); toast(`Added ${d.title} to your collection.`); }
+  } }, "Add to collection");
+  const toW = el("button", { class: "btn", type: "button", onclick: async () => { const d = form.read(); if (await saveTo("wishlist", d)) { closeSheet(); toast(`Added ${d.title} to your wishlist.`); } } }, "Add to wishlist");
+  return { node: el("div", { style: "display:flex;flex-direction:column;gap:10px" }, holder, el("div", { class: "actions" }, toC, toW)), refresh };
+}
+
+function openTyped() {
+  openSheet((s) => {
+    const form = movieForm({}, "either"); const add = addButtons(form, () => findMatches(form.read()).wanted);
+    const ai = aiReady() ? el("button", { class: "btn", type: "button", onclick: async (e) => {
+      const d = form.read(); if (!d.title) { toast("Type the title first."); return; }
+      const b = e.currentTarget; b.disabled = true; b.textContent = "Looking it up…";
+      try { const r = await aiLookupText([d]); if (r[0]) form.fill(r[0]); toast(r[0] ? "Filled in empty fields." : "Couldn't find that movie."); } catch (err) { toast(aiErrorText(err)); }
+      b.disabled = false; b.textContent = "Fill the rest with AI";
+    } }, "Fill the rest with AI") : null;
+    s.append(sheetHead("Add a movie"), form.node, ai, add.node);
+    setTimeout(form.focus, 60);
+  });
+}
+
+/* ================= camera barcode scanning ================= */
+let camStream = null, camTimer = null;
+function stopCamera() { clearTimeout(camTimer); camTimer = null; if (camStream) { for (const t of camStream.getTracks()) t.stop(); camStream = null; } }
+function zxingReader() {
+  const Z = window.ZXing; if (!Z) return null;
+  const hints = new Map(); hints.set(Z.DecodeHintType.TRY_HARDER, true);
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.EAN_8]);
+  const r = new Z.MultiFormatReader(); r.setHints(hints); return r;
+}
+function decodeCanvas(reader, canvas) {
+  const Z = window.ZXing; if (!Z || !reader) return null;
+  for (const B of [Z.HybridBinarizer, Z.GlobalHistogramBinarizer]) {
+    try { return reader.decode(new Z.BinaryBitmap(new B(new Z.HTMLCanvasElementLuminanceSource(canvas)))).getText(); } catch (e) {}
+  }
+  return null;
+}
+let nativeDetector;
+async function detectNative(src) {
+  if (nativeDetector === undefined) {
+    nativeDetector = null;
+    try { if ("BarcodeDetector" in window) { const f = await BarcodeDetector.getSupportedFormats(); if (f.includes("ean_13") || f.includes("upc_a")) nativeDetector = new BarcodeDetector({ formats: ["ean_13", "upc_a", "upc_e", "ean_8"].filter((x) => f.includes(x)) }); } } catch (e) {}
+  }
+  if (!nativeDetector) return null;
+  try { const r = await nativeDetector.detect(src); return r && r.length ? r[0].rawValue : null; } catch (e) { return null; }
+}
+async function decodeImageCanvas(canvas) {
+  const n = await detectNative(canvas); if (n) return n;
+  return decodeCanvas(zxingReader(), canvas);
+}
+
+function openScan() {
+  openSheet(async (s, token) => {
+    const video = el("video", { playsinline: true, muted: true, autoplay: true });
+    const camnote = el("div", { class: "camnote", text: "Starting camera…" });
+    const cam = el("div", { class: "cam" }, video, el("div", { class: "frame" }), camnote);
+    s.append(sheetHead("Scan a movie"), cam,
+      el("p", { class: "hint" }, "Line the barcode up inside the box. It scans by itself."),
+      el("div", { class: "actions" },
+        el("button", { class: "btn", type: "button", onclick: () => openReview({}, "") }, "No barcode? Use photos"),
+        el("button", { class: "btn", type: "button", onclick: openTyped }, "Type it")));
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camnote.textContent = ""; cam.replaceWith(cameraFallback("This browser can't use the camera here.")); return; }
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    } catch (e) {
+      cam.replaceWith(cameraFallback(e && e.name === "NotAllowedError" ? "Camera access is off for this app. Turn it on in your browser or phone settings, or use photos." : "The camera didn't start."));
+      return;
+    }
+    if (token !== sheetToken) { stopCamera(); return; }
+    video.srcObject = camStream;
+    try { await video.play(); } catch (e) {}
+    camnote.textContent = "";
+    const reader = zxingReader(); const canvas = document.createElement("canvas"); const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const tick = async () => {
+      if (token !== sheetToken || !camStream) return;
+      const vw = video.videoWidth, vh = video.videoHeight;
+      if (vw && vh) {
+        let code = await detectNative(video);
+        if (!code && reader) {
+          // decode the middle band of the frame, where the guide box is
+          const cw = Math.round(vw * 0.86), ch = Math.round(vh * 0.5), sx = Math.round((vw - cw) / 2), sy = Math.round((vh - ch) / 2);
+          const k = Math.min(1, 1100 / cw); canvas.width = Math.round(cw * k); canvas.height = Math.round(ch * k);
+          ctx.drawImage(video, sx, sy, cw, ch, 0, 0, canvas.width, canvas.height);
+          code = decodeCanvas(reader, canvas);
+        }
+        if (code && token === sheetToken) { if (navigator.vibrate) navigator.vibrate(60); stopCamera(); openReview({ upc: code }, code); return; }
+      }
+      camTimer = setTimeout(tick, 180);
+    };
+    tick();
+  });
+}
+function cameraFallback(msg) {
+  const id = "fbcam" + Math.random().toString(36).slice(2, 6);
+  const inp = el("input", { type: "file", accept: "image/*", capture: "environment", id, class: "fileinput" });
+  inp.addEventListener("change", async () => {
+    const file = inp.files && inp.files[0]; if (!file) return;
+    const { canvas } = await fileToCanvas(file, 1800); const code = await decodeImageCanvas(canvas);
+    openReview(code ? { upc: code } : {}, code || "", code ? null : file);
+  });
+  return el("div", { class: "banner warn" }, msg + " ", el("label", { for: id, style: "text-decoration:underline;cursor:pointer;font-weight:600" }, "Take a photo of the barcode", inp));
+}
+
+/* ================= reading the case: photos → text recognition (or optional AI) ================= */
+async function fileToCanvas(file, max) {
+  let img;
+  try { img = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch (e) { img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); }
+  const w = img.width || img.naturalWidth, h = img.height || img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return { canvas: c, img };
+}
+const canvasBlob = (c, q) => new Promise((r) => c.toBlob(r, "image/jpeg", q || 0.85));
+
+let ocrWorker = null, ocrProgress = null;
+async function getOcr() {
+  if (ocrWorker) return ocrWorker;
+  const base = new URL("vendor/", location.href).href;
+  ocrWorker = await Tesseract.createWorker("eng", 1, {
+    workerPath: base + "worker.min.js", corePath: base + "core/", langPath: base + "lang", workerBlobURL: false, gzip: true,
+    logger: (m) => { if (ocrProgress) ocrProgress(m); }
+  });
+  return ocrWorker;
+}
+async function ocrCanvas(canvas, onProgress) {
+  const w = await getOcr(); ocrProgress = onProgress;
+  try { const { data } = await w.recognize(canvas); return data; } finally { ocrProgress = null; }
+}
+
+const NOISE = /^(4k|ultra|hd|uhd|blu-?ray|dvd|digital|disc|code|dolby|vision|atmos|hdr|plus|included|widescreen|edition|collection)$/i;
+function titleCase(s) {
+  if (s !== s.toUpperCase()) return s;
+  const small = new Set(["a", "an", "the", "of", "and", "or", "in", "on", "at", "to", "for", "by", "vs", "vs."]);
+  return s.toLowerCase().split(/\s+/).map((w, i) => (i > 0 && small.has(w)) ? w : w.replace(/(^|[-'’.(])([a-z])/g, (m, p, c) => p + c.toUpperCase())).join(" ").replace(/\bMc([a-z])/g, (m, c) => "Mc" + c.toUpperCase());
+}
+function cleanLine(t) { return t.replace(/[|_~^`"“”]/g, " ").replace(/\s+/g, " ").trim(); }
+
+/* Biggest lettering on a cover is almost always the title. */
+const isNoise = (w) => NOISE.test(w.replace(/[^a-z0-9-]/gi, "")) || !/[a-z]/i.test(w);
+const keepWords = (t) => t.split(" ").filter((w) => !isNoise(w));
+function guessTitle(data) { const r = titleCandidate(data, 1); return r ? r.title : null; }
+function titleCandidate(data, imgH) {
+  const lines = (data.lines || []).map((l) => ({ text: cleanLine(l.text || ""), h: (l.bbox.y1 - l.bbox.y0), y0: l.bbox.y0, y1: l.bbox.y1, conf: l.confidence || 0 }))
+    .filter((l) => l.conf >= 50 && l.text.length <= 60 && keepWords(l.text).join("").replace(/[^a-z]/gi, "").length >= 3);
+  if (!lines.length) return null;
+  lines.sort((a, b) => b.h - a.h);
+  const top = lines[0]; const parts = [top];
+  for (const l of lines.slice(1)) if (l.h >= top.h * 0.72 && parts.some((p) => Math.abs(l.y0 - p.y1) < top.h * 1.4 || Math.abs(p.y0 - l.y1) < top.h * 1.4)) parts.push(l);
+  parts.sort((a, b) => a.y0 - b.y0);
+  const t = parts.map((p) => keepWords(p.text).join(" ")).join(" ").replace(/[^\p{L}\p{N}:'’&!?.,\- ]/gu, "").trim();
+  return t.length >= 2 ? { title: titleCase(t), score: (top.h / imgH) * Math.min(1, top.conf / 80) } : null;
+}
+
+const STOP = new Set(["produced", "producer", "producers", "written", "screenplay", "music", "edited", "editor", "based", "story", "executive", "photography", "director", "directed", "casting", "costume", "designer", "production", "presents", "present", "a", "an", "the", "in", "of", "film", "by", "with", "co-producer", "score", "supervisor", "visual", "effects", "rated", "pg", "pg-13", "r", "copyright", "all", "rights"]);
+function namesAfter(text, keyword, maxNames) {
+  const m = text.match(new RegExp("\\b" + keyword + "\\b[:\\s]+([\\s\\S]{0,260})", "i")); if (!m) return [];
+  const toks = m[1].replace(/[\n\r]+/g, " , ").split(/\s+/); const names = []; let cur = [];
+  const flush = () => { if (cur.length >= 2 && cur.length <= 4) names.push(titleCase(cur.join(" "))); cur = []; };
+  for (let raw of toks) {
+    const end = /[,;]$/.test(raw); raw = raw.replace(/[,;]+$/, "");
+    if (raw === "," || raw === "") { flush(); continue; }
+    if (/^(and|&)$/i.test(raw)) { flush(); continue; }
+    if (STOP.has(raw.toLowerCase()) || !/^[\p{L}][\p{L}.'’\-]*$/u.test(raw)) { flush(); if (names.length) break; else continue; }
+    cur.push(raw); if (cur.length === 4) flush();
+    if (end) flush();
+    if (names.length >= maxNames) break;
+  }
+  flush();
+  return names.slice(0, maxNames);
+}
+
+function parseCaseText(text) {
+  const t = text.replace(/\u00a0/g, " "); const flat = t.replace(/\s+/g, " ");
+  const out = {};
+  // runtime
+  let rt = null; const ctx = flat.match(/(?:running\s*time|run\s*time|runtime|approx(?:imately|\.)?|length)[^0-9]{0,15}(\d{1,3})\s*(?:min|mins|minutes)\b/i);
+  if (ctx) rt = +ctx[1];
+  if (!rt) { const hm = flat.match(/(\d)\s*(?:hr|hrs|hour|hours)\.?\s*(?:(\d{1,2})\s*(?:min|mins|minutes)\.?)?/i); if (hm) rt = +hm[1] * 60 + (+hm[2] || 0); }
+  if (!rt) { const all = [...flat.matchAll(/\b(\d{2,3})\s*(?:min|mins|minutes)\b/gi)].map((m) => +m[1]).filter((n) => n >= 40 && n <= 300); if (all.length) rt = Math.max(...all); }
+  if (rt && rt >= 20 && rt <= 400) out.runtime = rt;
+  // aspect ratio
+  const ar = [...flat.matchAll(/\b([12])\s*[.,]\s*(\d{2})\s*[:;]\s*1\b/g)].map((m) => `${m[1]}.${m[2]}:1`).filter((s) => { const v = parseFloat(s); return v >= 1.19 && v <= 2.8; });
+  if (ar.length) out.aspect = ar[0];
+  else if (/\b16\s*[:x×]\s*9\b/i.test(flat)) out.aspect = "1.78:1";
+  else if (/\b4\s*[:x×]\s*3\b|full\s*screen/i.test(flat)) out.aspect = "1.33:1";
+  // color
+  const bw = /black\s*(?:&|and)\s*white|\bb\s*&\s*w\b|\bb\/w\b/i.test(flat);
+  const col = /\bcolou?r\b/i.test(flat);
+  if (bw && /colou?r\s*(?:\/|&|and)\s*(?:black|b\s*&\s*w|b\/w)|(?:black\s*(?:&|and)\s*white|b\s*&\s*w|b\/w)\s*(?:\/|&|and)\s*colou?r/i.test(flat)) out.color = "mixed";
+  else if (bw) out.color = "bw"; else if (col) out.color = "color";
+  // formats
+  const f = [];
+  if (/\b4\s*k\b|ultra\s*hd|\buhd\b/i.test(flat)) f.push("uhd");
+  if (/blu[\s-]*ray/i.test(flat.replace(/(?:4\s*k\s*)?ultra\s*hd\s*blu[\s-]*ray/gi, ""))) f.push("bluray");
+  if (/\bdvd\b/i.test(flat)) f.push("dvd");
+  if (f.length) out.formats = f;
+  // edition
+  const ed = flat.match(/\b(steelbook|criterion collection|collector'?s edition|limited edition|special edition|\d{2}(?:th|st|nd|rd) anniversary(?: edition)?|director'?s cut|extended edition|ultimate edition)\b/i);
+  if (ed) out.edition = titleCase(ed[1].toUpperCase());
+  // people (from the credits block)
+  const dir = namesAfter(t, "directed\\s+by", 2); if (dir.length) out.director = dir.join(" & ");
+  const cast = namesAfter(t, "starring", 8); if (cast.length) out.cast = cast;
+  // year: earliest copyright year is usually the film's
+  const yrs = [...flat.matchAll(/(?:©|\(c\)|copyright)\s*(\d{4})/gi)].map((m) => +m[1]).filter((y) => y >= 1900 && y <= new Date().getFullYear());
+  if (yrs.length) out.year = Math.min(...yrs);
+  // barcode digits printed under the bars
+  const up = flat.match(/\b(\d)\s?(\d{5})\s?(\d{5})\s?(\d)\b/); if (up) out.upcText = up.slice(1).join("");
+  return out;
+}
+
+/* ---------- optional AI fill-in, paid by the buyer with their own Anthropic key ---------- */
+const aiReady = () => !!(S.settings.aiOn && S.settings.apiKey);
+function aiErrorText(e) {
+  if (e && e.status === 401) return "The AI key was refused. Check it in Settings.";
+  if (e && e.status === 429) return "AI is busy. Wait a minute and try again.";
+  if (e && e.offline) return "AI needs an internet connection.";
+  return "AI lookup didn't work this time.";
+}
+async function aiCall(content, maxTokens) {
+  if (!navigator.onLine) throw { offline: true };
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": S.settings.apiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: maxTokens || 900, messages: [{ role: "user", content }] })
+  });
+  if (!r.ok) throw { status: r.status };
+  const j = await r.json(); return (j.content || []).map((c) => c.text || "").join("");
+}
+const FIELDS_SPEC = '"title": string|null, "year": number|null, "formats": ["uhd"|"bluray"|"dvd"], "edition": string|null, "director": string|null, "cast": [string], "runtime": number|null, "aspect": string|null, "color": "color"|"bw"|"mixed"|null';
+function cleanAi(j) {
+  if (!j || typeof j !== "object") return null;
+  return { title: typeof j.title === "string" ? j.title : null, year: Number(j.year) > 1800 ? Number(j.year) : null,
+    formats: Array.isArray(j.formats) ? j.formats.filter((k) => FORMATS[k]) : [], edition: typeof j.edition === "string" ? j.edition : null,
+    director: typeof j.director === "string" ? j.director : null, cast: Array.isArray(j.cast) ? j.cast.filter((n) => typeof n === "string").slice(0, 12) : [],
+    runtime: Number(j.runtime) > 0 ? Math.round(Number(j.runtime)) : null, aspect: typeof j.aspect === "string" ? j.aspect : null,
+    color: COLOR_LABEL[j.color] ? j.color : null, upc: typeof j.upc === "string" ? j.upc : null };
+}
+async function blobToB64(b) { return await new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.readAsDataURL(b); }); }
+async function aiFromPhotos(blobs, upc) {
+  const imgs = await Promise.all(blobs.map(async (b) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: await blobToB64(b) } })));
+  const text = await aiCall([...imgs, { type: "text", text:
+    "These are photos of a home-video release case (DVD, Blu-ray or 4K UHD). " + (upc ? `Its barcode is ${upc}. ` : "") +
+    "Identify the film and release. formats lists every disc in the case ('4K Ultra HD' = uhd, 'Blu-ray' = bluray, 'DVD' = dvd; ignore digital codes). runtime (minutes) and aspect (like 2.39:1) come from the back-cover specs when printed, otherwise the film's usual values. color is bw for black-and-white films, mixed for both, else color. cast is up to 8 top-billed actors. " +
+    `Reply with JSON only: {${FIELDS_SPEC}, "upc": string|null}. If it isn't a movie case, title is null.` }]);
+  const m = text.match(/\{[\s\S]*\}/); return m ? cleanAi(JSON.parse(m[0])) : null;
+}
+async function aiLookupText(items) {
+  const lines = items.map((m, i) => `${i}. ${m.title}${m.year ? " (" + m.year + ")" : ""}${m.edition ? " [" + m.edition + "]" : ""}`).join("\n");
+  const text = await aiCall([{ type: "text", text:
+    "For each film below give what you know: year, director, up to 8 top-billed cast, runtime in minutes, usual home-video aspect ratio (like 2.39:1), and color (bw, mixed or color). Use null when unsure which film is meant.\n" +
+    `Reply with JSON only: an array in the same order of {"i": number, ${FIELDS_SPEC}}. Leave formats empty and edition null.\n\n` + lines }], 4000);
+  const m = text.match(/\[[\s\S]*\]/); const arr = m ? JSON.parse(m[0]) : [];
+  const out = new Array(items.length).fill(null);
+  for (const o of arr) { const i = Number(o && o.i); if (i >= 0 && i < items.length) { const c = cleanAi(o); if (c) { c.title = null; c.formats = []; c.edition = null; out[i] = c; } } }
+  return out;
+}
+
+/* ---------- review screen: barcode result + photos + form ---------- */
+function openReview(seed, decoded, firstPhoto) {
+  openSheet((s, token) => {
+    const form = movieForm(seed, "either");
+    const banners = el("div", { style: "display:flex;flex-direction:column;gap:8px" });
+    const add = addButtons(form, () => findMatches(form.read()).wanted);
+    const refreshMatches = () => {
+      banners.textContent = ""; const { owned, wanted } = findMatches(form.read());
+      if (owned.length) banners.append(el("div", { class: "banner warn" }, el("b", { text: "You already own this. " }), owned.map((o) => `${o.title}${o.year ? " (" + o.year + ")" : ""} on ${fmtLabels(o.formats) || "unknown format"}`).join("; ") + "."));
+      if (wanted.length) banners.append(el("div", { class: "banner good" }, el("b", { text: "On your wishlist. " }), "Add it to your collection to tick it off."));
+      add.refresh();
+    };
+    const statusLine = el("div", { class: "status" }); const thumbs = el("div", { class: "thumbs" });
+    const setStatus = (txt, spinning) => { statusLine.textContent = ""; if (!txt) return; if (spinning) statusLine.append(el("div", { class: "spin" })); statusLine.append(el("span", { text: txt })); };
+    const photos = []; let queue = Promise.resolve();
+
+    async function processPhoto(file, side) {
+      if (token !== sheetToken) return;
+      const { canvas } = await fileToCanvas(file, 2000);
+      const small = document.createElement("canvas"); const k = Math.min(1, 1280 / Math.max(canvas.width, canvas.height));
+      small.width = Math.round(canvas.width * k); small.height = Math.round(canvas.height * k); small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
+      const blob = await canvasBlob(small, 0.85); photos.push({ blob, side });
+      thumbs.append(el("img", { src: URL.createObjectURL(blob), alt: side === "front" ? "Front cover photo" : "Back cover photo" }));
+      if (!form.read().upc) { const code = await decodeImageCanvas(canvas); if (code) { form.fill({ upc: code }); refreshMatches(); } }
+      if (aiReady()) {
+        setStatus("Asking AI to read the case…", true);
+        try { const r = await aiFromPhotos(photos.map((p) => p.blob), form.read().upc); if (token !== sheetToken) return; if (r) { form.fill(r); refreshMatches(); setStatus(r.title ? "Filled in from the photo. Check it over." : "AI couldn't tell what this is. Try a clearer photo or type it."); return; } }
+        catch (e) { setStatus(aiErrorText(e) + " Reading the text on the case instead…", true); }
+      }
+      setStatus(side === "front" ? "Reading the front cover…" : "Reading the back cover…", true);
+      try {
+        // Two passes: full size catches the small print, a small copy catches big headline lettering (the title).
+        const label = side === "front" ? "front" : "back";
+        const prog = (base, span) => (m) => {
+          if (token !== sheetToken) return;
+          if (m.status === "recognizing text") setStatus(`Reading the ${label} cover… ${Math.round((base + (m.progress || 0) * span) * 100)}%`, true);
+          else if (/load|initializ/i.test(m.status || "")) setStatus("Getting the text reader ready (first time only)…", true);
+        };
+        const data = await ocrCanvas(canvas, prog(0, 0.8));
+        if (token !== sheetToken) return;
+        let best = titleCandidate(data, canvas.height), extra = "";
+        const sizes = [640, 420];
+        for (let i = 0; i < sizes.length; i++) {
+          const tiny = document.createElement("canvas"); const kt = Math.min(1, sizes[i] / Math.max(canvas.width, canvas.height));
+          tiny.width = Math.round(canvas.width * kt); tiny.height = Math.round(canvas.height * kt); tiny.getContext("2d").drawImage(canvas, 0, 0, tiny.width, tiny.height);
+          const big = await ocrCanvas(tiny, prog(0.8 + i * 0.1, 0.1));
+          if (token !== sheetToken) return;
+          extra += "\n" + (big.text || "");
+          const cand = titleCandidate(big, tiny.height); if (cand && (!best || cand.score > best.score)) best = cand;
+        }
+        const parsed = parseCaseText((data.text || "") + extra);
+        const title = best ? best.title : null;
+        if (side === "front" && title) parsed.title = title;
+        if (side === "back" && title && !form.read().title) parsed.title = title;
+        if (!form.read().upc && parsed.upcText) parsed.upc = parsed.upcText;
+        form.fill(parsed); refreshMatches();
+        const got = ["title", "runtime", "aspect", "color", "director", "cast", "formats"].filter((k) => parsed[k] && (!Array.isArray(parsed[k]) || parsed[k].length));
+        setStatus(got.length ? "Filled in what the case shows. Check it over and fix anything that looks off." : "Couldn't read much from that photo. Try again with more light and the case filling the frame, or type the details.");
+      } catch (e) { setStatus("The text reader didn't start. Type the details, or try again."); }
+    }
+    const pick = (side, label, sub) => {
+      const id = "ph-" + side; const inp = el("input", { type: "file", accept: "image/*", capture: "environment", id });
+      inp.addEventListener("change", () => { const file = inp.files && inp.files[0]; inp.value = ""; if (file) queue = queue.then(() => processPhoto(file, side)).catch(() => {}); });
+      return el("label", { class: "btn", for: id }, label, el("small", { text: sub }), inp);
+    };
+    const head = decoded ? `Barcode ${normUpc(decoded)}` : "No barcode yet";
+    s.append(sheetHead("Add a movie"), el("p", { class: "hint", text: head }), banners,
+      el("h3", { text: "Read the details from the case" }),
+      el("div", { class: "photos" }, pick("back", "Back cover", "Runtime, aspect ratio, cast"), pick("front", "Front cover", "Title and format")),
+      statusLine, thumbs,
+      el("h3", { text: "Details" }), form.node, add.node,
+      el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: openScan }, "Scan another")));
+    refreshMatches();
+    if (decoded && findMatches({ upc: decoded }).owned.length) setStatus("This barcode is already on your shelf.");
+    else setStatus(aiReady() ? "Take a photo of the back or front and AI fills in the rest." : "Take a photo of the back cover first. It usually lists runtime, aspect ratio, color and the cast.");
+    if (firstPhoto) queue = queue.then(() => processPhoto(firstPhoto, "back")).catch(() => {});
+  });
+}
+
+/* ================= sharing, backup, settings ================= */
+function wishlistText() {
+  const rows = [...S.wishlist].sort((a, b) => ((a.priority === "must") === (b.priority === "must") ? sortKey(a.title).localeCompare(sortKey(b.title)) : a.priority === "must" ? -1 : 1));
+  const name = (S.settings.listName || "").trim();
+  return (name ? name : "My movie wishlist") + "\n\n" + rows.map((m) => {
+    const bits = [m.title + (m.year ? ` (${m.year})` : "")];
+    if (fmtList(m.formats).length) bits.push(fmtLabels(m.formats)); if (m.edition) bits.push(m.edition); if (m.priority === "must") bits.push("must have");
+    return "• " + bits.join(" · ");
+  }).join("\n");
+}
+async function shareWishlist() {
+  const text = wishlistText();
+  if (navigator.share) { try { await navigator.share({ title: "Movie wishlist", text }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(text); toast("Wishlist copied. Paste it into a message."); }
+  catch (e) { showCopy("Copy your wishlist", text); }
+}
+function showCopy(title, text) {
+  openSheet((s) => { const ta = el("textarea", { class: "copy", id: "copyText", readonly: true }); ta.value = text;
+    s.append(sheetHead(title), el("p", { class: "hint" }, "Select all and copy."), ta); setTimeout(() => ta.select(), 60); });
+}
+async function exportBackup() {
+  const data = JSON.stringify({ app: "movie-shelf", version: 1, exportedAt: new Date().toISOString(), collection: S.collection, wishlist: S.wishlist }, null, 1);
+  const name = `movie-shelf-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([data], name, { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: "Movie Shelf backup" }); await setSetting("lastBackup", Date.now()); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  const a = el("a", { href: URL.createObjectURL(file), download: name }); document.body.append(a); a.click(); a.remove();
+  await setSetting("lastBackup", Date.now()); toast("Backup saved to your downloads.");
+}
+async function importBackup(file) {
+  try {
+    const j = JSON.parse(await file.text()); if (j.app !== "movie-shelf") throw new Error("not ours");
+    let n = 0;
+    for (const kind of ["collection", "wishlist"]) for (const m of j[kind] || []) { if (m && m.id && m.title) { await Store.put(kind, clean(m, kind, m)); n++; } }
+    await loadAll(); closeSheet(); toast(`Restored ${n} ${n === 1 ? "movie" : "movies"}.`);
+  } catch (e) { toast("That file isn't a Movie Shelf backup."); }
+}
+function openSettings() {
+  openSheet((s) => {
+    const listName = el("input", { id: "set-name", type: "text", value: S.settings.listName || "", placeholder: "e.g. Sam's movie wishlist" });
+    listName.addEventListener("change", () => setSetting("listName", listName.value.trim()));
+    const imp = el("input", { type: "file", accept: "application/json,.json", id: "impFile", class: "fileinput" });
+    imp.addEventListener("change", () => { const f = imp.files && imp.files[0]; if (f) importBackup(f); });
+    const aiOn = el("input", { type: "checkbox", id: "set-ai", checked: !!S.settings.aiOn });
+    const key = el("input", { id: "set-key", type: "password", value: S.settings.apiKey || "", placeholder: "sk-ant-…", autocomplete: "off" });
+    const aiBox = el("div", { style: "display:flex;flex-direction:column;gap:8px", hidden: !S.settings.aiOn });
+    aiOn.addEventListener("change", () => { setSetting("aiOn", aiOn.checked); aiBox.hidden = !aiOn.checked; });
+    key.addEventListener("change", () => setSetting("apiKey", key.value.trim()));
+    const testRes = el("span", { class: "small" });
+    const missing = () => [...S.collection.map((m) => ["collection", m]), ...S.wishlist.map((m) => ["wishlist", m])].filter(([, m]) => !m.director && !m.runtime);
+    const bulk = el("button", { class: "btn small", type: "button", onclick: async () => {
+      const todo = missing(); if (!todo.length) { toast("Nothing is missing details."); return; }
+      bulk.disabled = true; let done = 0;
+      try {
+        for (let i = 0; i < todo.length; i += 15) {
+          const chunk = todo.slice(i, i + 15); const r = await aiLookupText(chunk.map(([, m]) => m));
+          for (let k = 0; k < chunk.length; k++) { const [kind, m] = chunk[k]; const x = r[k]; if (!x) continue;
+            const merged = { ...m }; for (const f of ["year", "director", "runtime", "aspect", "color"]) if (!merged[f] && x[f]) merged[f] = x[f];
+            if ((!merged.cast || !merged.cast.length) && x.cast.length) merged.cast = x.cast; await upsert(kind, merged); done++; }
+          bulk.textContent = `Filling in… ${Math.min(i + 15, todo.length)} of ${todo.length}`;
+        }
+        toast(`Filled in ${done} ${done === 1 ? "movie" : "movies"}.`);
+      } catch (e) { toast(aiErrorText(e)); }
+      bulk.disabled = false; bulk.textContent = "Fill in missing details";
+    } }, "Fill in missing details");
+    const last = S.settings.lastBackup ? new Date(S.settings.lastBackup).toLocaleDateString() : "never";
+    s.append(sheetHead("Settings"),
+      el("div", { class: "field" }, el("label", { for: "set-name" }, "Wishlist name when you share it"), listName),
+      el("div", { class: "set" }, el("h3", { text: "Backup" }),
+        el("p", { class: "hint" }, `Your shelf lives only on this phone. Save a backup file now and then so you don't lose it if the phone is lost or replaced. Last backup: ${last}.`),
+        el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: exportBackup }, "Save backup file"),
+          el("label", { class: "btn", for: "impFile", style: "cursor:pointer" }, "Restore from file", imp))),
+      el("div", { class: "set" }, el("h3", { text: "AI fill-in (optional)" }),
+        el("label", { class: "switch", for: "set-ai" }, "Use AI to read cases and fill in details", aiOn),
+        aiBox),
+      el("div", { class: "set" }, el("h3", { text: "About" }),
+        el("p", { class: "small" }, `${APP_NAME}. Your collection and wishlist are stored on this device and never uploaded. Barcode scanning and text reading run on your phone. Open-source components: ZXing (Apache 2.0), Tesseract.js (Apache 2.0) and Tesseract English data (Apache 2.0); see the licenses folder.`),
+        !Store.saved ? el("p", { class: "small", text: "Saving is unavailable in this browser window." }) : null));
+    aiBox.append(
+      el("p", { class: "hint" }, "Paste your own Anthropic API key. Photos you scan and titles you look up are sent to Anthropic to fill in details, and Anthropic bills your account per request. Your collection itself stays on this phone. Get a key at console.anthropic.com."),
+      el("div", { class: "field" }, el("label", { for: "set-key" }, "Anthropic API key"), key),
+      el("div", { class: "row" },
+        el("button", { class: "btn small", type: "button", onclick: async () => { await setSetting("apiKey", key.value.trim()); testRes.textContent = "Testing…";
+          try { await aiCall([{ type: "text", text: "Reply with OK." }], 5); testRes.textContent = "Key works."; } catch (e) { testRes.textContent = aiErrorText(e); } } }, "Test key"),
+        bulk, testRes));
+  });
+}
+
+/* ================= controls & start ================= */
+$("tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) { S.tab = b.dataset.tab; render(); } });
+$("q").addEventListener("input", (e) => { S.q = e.target.value; render(); });
+$("filters").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-fmt]"); if (!b) return; S.fmt = b.dataset.fmt;
+  for (const x of $("filters").querySelectorAll("button[data-fmt]")) x.setAttribute("aria-pressed", String(x === b)); render();
+});
+$("sort").addEventListener("change", (e) => { S.sort = e.target.value; render(); });
+$("scanBtn").addEventListener("click", openScan);
+$("addBtn").addEventListener("click", openTyped);
+$("setBtn").addEventListener("click", openSettings);
+document.title = APP_NAME; $("h1").textContent = APP_NAME;
+render();
+Store.open().then(loadAll).catch(() => { S.ready = true; render(); });
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>

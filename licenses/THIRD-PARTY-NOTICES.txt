@@ -1,0 +1,7 @@
+Movie Shelf includes the following open-source components:
+
+- ZXing for JavaScript (@zxing/library 0.21.3), barcode decoding. Apache License 2.0, see zxing-library-LICENSE.txt.
+- Tesseract.js 5.1.1, text recognition. Apache License 2.0, see tesseract.js-LICENSE.txt.
+- tesseract.js-core 5.1.1 (Tesseract OCR engine compiled to WebAssembly). Apache License 2.0, see tesseract.js-core-LICENSE.txt.
+- Tesseract English language data (eng.traineddata, tessdata "best" integer model), Copyright Google, Apache License 2.0, distributed via @tesseract.js-data/eng.
+- Oswald font, Copyright 2016 The Oswald Project Authors. SIL Open Font License 1.1, see oswald-OFL.txt.

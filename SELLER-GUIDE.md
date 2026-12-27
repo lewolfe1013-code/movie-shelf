@@ -1,0 +1,75 @@
+# Movie Shelf: seller guide
+
+Movie Shelf is a phone web app. Buyers open it from a link, add it to their Home Screen, and it then behaves like an app. Their collection and wishlist are stored on their own phone, in the browser's on-device database (IndexedDB). There is no server, account or cloud database, and nothing is uploaded.
+
+## What's in this folder
+
+| Path | What it is |
+|---|---|
+| `index.html` | The whole app |
+| `manifest.webmanifest`, `icons/` | Name and icons for when it's added to a Home Screen |
+| `sw.js` | Offline support. After the first visit, the app opens with no internet. |
+| `vendor/` | Barcode scanner (ZXing) and text reader (Tesseract) with its English data, all bundled so nothing loads from other websites |
+| `fonts/` | The Oswald heading font |
+| `licenses/` | Open-source licenses. These must ship with the app. |
+| `BUYER-GUIDE.md` | Instructions to give buyers |
+
+## 1. Put it online (free)
+
+The camera and offline mode only work from an `https://` address, so the folder has to be hosted. Any static host works. Two easy free options:
+
+- **Netlify Drop:** on a computer, open app.netlify.com/drop and drag this whole folder onto the page. You get an https link right away. Create a free account so the link doesn't expire.
+- **GitHub Pages:** create a repository, upload the contents of this folder, then go to Settings → Pages → Deploy from branch → `main` / root. Your link will be `https://<username>.github.io/<repo>/`.
+
+Later you can attach your own domain to either one.
+
+## 2. Test it on your phone
+
+1. Open the link in Safari (iPhone) or Chrome (Android).
+2. Add it to the Home Screen: on iPhone, tap Share, then Add to Home Screen; on Android, open the menu and tap Install app.
+3. Open it from the Home Screen icon and tap **Scan a movie**. Allow the camera and point it at a barcode.
+4. Take a photo of a back cover and check what it fills in. The first photo takes longer while the text reader loads (about 7 MB, downloaded once).
+5. Turn on airplane mode, close the app and reopen it. It should still open, with your movies still there.
+
+## 3. Sell it on Etsy
+
+Etsy accepts digital downloads. Your listing's file would be a short PDF made from `BUYER-GUIDE.md`, with your link filled in. Before you list it:
+
+- **Copying:** anyone who has the link can use the app, and you can't stop people passing it along. Price it with that in mind. Updates you publish reach everyone who has the link.
+- **Name:** "Movie Shelf" is a placeholder. Search Etsy, both app stores and the USPTO trademark database before you choose a final name.
+- **Etsy's rules:** read Etsy's current policy on digital items and make sure the listing describes exactly what the buyer gets, which is a link to a web app plus instructions.
+- **Your job:** if you're employed, check your employer's policy on outside business.
+- **Privacy:** state it in the listing. Suggested wording: *"Your collection is stored only on your device and is never uploaded. The optional AI feature sends case photos and movie titles to Anthropic using your own API key."*
+
+## 4. Renaming or rebranding
+
+Change the name in four places:
+
+- `APP_NAME` near the top of the script in `index.html`
+- `<title>` in `index.html`
+- `apple-mobile-web-app-title` in `index.html`
+- `name` and `short_name` in `manifest.webmanifest`
+
+Replace the PNGs in `icons/` with your own artwork, at the same sizes.
+
+## 5. Publishing an update
+
+Upload the changed files, then change `VERSION` in `sw.js` (for example to `movie-shelf-v2`). Without that step, people who already have the app keep the old version.
+
+## 6. How the features work
+
+- **Barcode:** the live camera reads UPC and EAN codes on the phone. The barcode is used to spot duplicates; there's no online lookup.
+- **Reading the case:** the text reader runs on the phone and fills in the title (from the largest lettering on the front cover), plus runtime, aspect ratio, color or black-and-white, formats, edition, director, cast and copyright year (from the back cover). It works best on clear, evenly lit photos. Buyers should check the results, and every field can be edited.
+- **Optional AI fill-in:** under Settings, a buyer can paste their own Anthropic API key. Case photos then go to Claude, which identifies the movie and fills in every field, including details that aren't printed on the case. Anthropic bills the buyer's account directly, so it costs you nothing. The model name is `AI_MODEL` in `index.html`. Check that it is still a current model before each release.
+- **Sharing the wishlist:** this uses the phone's share button, so it can go by Messages, email or anything else.
+- **Backup:** Settings → Save backup file exports everything as a `.json` file, and Restore from file reads it back. This is how buyers move to a new phone.
+
+## 7. Known limits to tell buyers
+
+- Data lives on one phone in one browser. Deleting the Home Screen app, or clearing website data, erases it, so remind buyers to save backups.
+- On iPhone, use the app from the Home Screen icon. Safari can clear storage for websites that haven't been visited in a while, but Home Screen apps are kept.
+- The text reader only knows what's printed on the case. Without the AI option, some fields will have to be typed in.
+
+## 8. Licenses
+
+ZXing, Tesseract.js, the Tesseract English data and the Oswald font are open source. Their licenses allow commercial use as long as the license files ship with the app, so keep the `licenses/` folder and the credit line under Settings → About.

@@ -217,7 +217,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "15";
+const APP_VERSION = "16";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" }, digital: { label: "Digital Code", short: "Digital" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd", "digital"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -731,7 +731,7 @@ function stackedTitles(data, imgH) {
       const sameSize = q.h >= p.h * 0.65 && q.h <= p.h * 1.5, close = q.y0 - p.y1 < p.h * 0.9, overlap = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0) > -p.h;
       if (sameSize && close && overlap) group.push(q); else if (q.y0 - p.y1 > p.h) break;
     }
-    if (group.length >= 2) out.push({ title: titleCase(group.map((g) => keepWords(g.t).join(" ")).join(" ")), conf: Math.min(...group.map((g) => g.c)), score: (Math.max(...group.map((g) => g.h)) / imgH) * 120 });
+    if (group.length >= 2 && group.map((g) => g.t).join(" ").split(/\s+/).length <= 8) out.push({ title: titleCase(group.map((g) => keepWords(g.t).join(" ")).join(" ")), conf: Math.min(...group.map((g) => g.c)), score: (Math.max(...group.map((g) => g.h)) / imgH) * 120 });
   }
   return out;
 }
@@ -845,7 +845,7 @@ function parseCaseText(text) {
 /* ---------- free movie details from Wikidata (public-domain data, no key, called from the phone) ---------- */
 const WD_API = "https://www.wikidata.org/w/api.php";
 const WD_HEADERS = { "Api-User-Agent": "MovieShelf/1.0 (https://lewolfe1013-code.github.io/movie-shelf/)" };
-const WD_FILM_TYPES = "P31=Q11424|P31=Q24869|P31=Q202866|P31=Q29168811";   // film, feature film, animated film, animated feature film
+const WD_FILM_TYPES = "P31=Q11424|P31=Q24869|P31=Q202866|P31=Q29168811|P31=Q506240";   // film, feature film, animated film, animated feature film, television film
 const WD_BW = "Q838368", WD_COLOR = "Q22006653";
 const lookupOn = () => S.settings.lookupOn !== false && navigator.onLine;
 const wdCache = new Map();
@@ -863,7 +863,8 @@ async function wdGet(params) {
   } finally { clearTimeout(t); }
 }
 const FILM_DESC = /\b(film|movie)\b/i;
-const NOT_FILM = /\b(television|tv series|tv film series|episode|soundtrack|song|single|novel|album|video game|book|short story|play|musical|franchise|series of|character)\b/i;
+// TV movies (Hallmark, Lifetime...) are movies; TV series, specials and episodes are not.
+const NOT_FILM = /\b(television series|tv series|television program(?:me)?|tv program(?:me)?|television special|tv special|miniseries|mini-series|tv film series|episode|season|soundtrack|song|single|novel|album|video game|book|short story|play|musical|franchise|series of|character)\b/i;
 const yearOf = (d) => { const m = String(d || "").match(/\b(18|19|20)\d{2}\b/); return m ? +m[0] : null; };
 const isFilmDesc = (d) => FILM_DESC.test(d) && !NOT_FILM.test(d) && (/\b(18|19|20)\d{2}\b/.test(d) || /\b(film|movie) (by|directed|starring)\b/i.test(d)) && !/^(american|british|english|french|italian|german|canadian|australian|japanese|indian)?\s*(film )?(critic|actor|actress|director|producer|writer|historian|company|studio|festival|award)/i.test(d);
 async function searchFilms(title) {

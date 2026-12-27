@@ -144,6 +144,9 @@ h1 { font: 700 30px/1 var(--display); letter-spacing: .02em; text-transform: upp
 .check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 14px; border-radius: 10px; font-size: 14px; z-index: 30; display: none; max-width: calc(100% - 32px); }
+#sharedView .preview-bar { position: sticky; top: 0; z-index: 6; height: 64px; box-sizing: content-box; padding-top: env(safe-area-inset-top) !important; padding-bottom: 0 !important; margin: calc(-1 * env(safe-area-inset-top)) -16px 0; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; }
+#sharedView .preview-bar button { min-height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: var(--bg); color: var(--ink); font: 700 15px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+#sharedView.previewing .toolbar { top: 64px; }
 #sharedView .head { padding: 22px 0 6px; }
 #sharedView .foot { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; color: var(--muted); font-size: 13px; }
 .pickbtn { width: 100%; margin-bottom: 10px; font: 700 16px var(--display); letter-spacing: .05em; text-transform: uppercase; }
@@ -226,7 +229,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "19";
+const APP_VERSION = "20";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" }, digital: { label: "Digital Code", short: "Digital" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd", "digital"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -1371,7 +1374,7 @@ async function previewShared() { location.hash = "wl=" + (await packWishlist()) 
 async function showSharedView() {
   const m = location.hash.match(/^#wl=([A-Za-z0-9_\-]+)(&preview)?/); const v = $("sharedView");
   if (!m) { v.hidden = true; v.textContent = ""; $("mainView").hidden = false; $("bar").hidden = false; document.title = APP_NAME; return false; }
-  const preview = !!m[2];
+  const preview = !!m[2]; v.classList.toggle("previewing", preview);
   $("mainView").hidden = true; $("bar").hidden = true; closeSheet(); v.hidden = false; v.textContent = "";
   let data;
   try { data = await unpackWishlist(m[1]); }
@@ -1410,13 +1413,15 @@ async function showSharedView() {
     el("option", { value: "priority" }, "Must haves first"), el("option", { value: "title" }, "A–Z"), el("option", { value: "year" }, "Release year"));
   chips.append(sort);
   const musts = data.items.filter((x) => x.priority === "must").length;
+  const exitPreview = () => { history.replaceState(null, "", location.pathname); showSharedView(); render(); window.scrollTo(0, 0); };
+  if (preview) v.append(el("div", { class: "preview-bar", role: "region", "aria-label": "Preview" }, el("span", { text: "Previewing your wishlist link" }), el("button", { type: "button", onclick: exitPreview }, "Done")));
   v.append(
     el("div", { class: "head" }, el("h1", { text: title }),
       el("div", { class: "stats" }, el("span", {}, el("b", { text: data.items.length }), data.items.length === 1 ? " movie" : " movies"), musts ? el("span", {}, el("b", { text: musts }), " must have") : null, when ? el("span", { text: "Shared " + when }) : null)),
     el("div", { class: "note" }, preview ? "This is what people see when they open your link." : "This list is as of the day it was shared. Ask for a new link to see anything added since. Bookmark this page, or keep the message, to find it again."),
     el("div", { class: "toolbar" }, search, chips), listEl,
     el("div", { class: "foot" },
-      preview ? el("button", { class: "btn", onclick: () => { history.replaceState(null, "", location.pathname); showSharedView(); render(); } }, "Back to my shelf")
+      preview ? el("button", { class: "btn", onclick: exitPreview }, "Back to my shelf")
               : el("button", { class: "btn", onclick: () => { history.replaceState(null, "", location.pathname); showSharedView(); render(); } }, "Open my own Movie Shelf"),
       el("span", { text: "Made with Movie Shelf. Nothing in this list was uploaded: it's stored inside the link." })));
   draw(); window.scrollTo(0, 0);

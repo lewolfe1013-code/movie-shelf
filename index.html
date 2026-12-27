@@ -42,6 +42,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--ink); font: 15px/1.45 var(--body); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -136,6 +137,14 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 .toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 14px; border-radius: 10px; font-size: 14px; z-index: 30; display: none; max-width: calc(100% - 32px); }
 #sharedView .head { padding: 22px 0 6px; }
 #sharedView .foot { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; color: var(--muted); font-size: 13px; }
+.pickbtn { width: 100%; margin-bottom: 10px; font: 700 16px var(--display); letter-spacing: .05em; text-transform: uppercase; }
+.pickcard { border: 1px solid var(--line); border-radius: 14px; background: var(--bg); padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.pickcard .pt { font: 700 26px/1.1 var(--display); text-transform: uppercase; letter-spacing: .02em; text-wrap: balance; }
+.pickcard .sub { color: var(--muted); font-size: 14px; }
+.pickcard.flash { animation: pickin .35s ease-out; }
+@keyframes pickin { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pickcard.flash { animation: none; } }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; }
 .set { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
 .small { font-size: 12px; color: var(--muted); }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 500; }
@@ -157,6 +166,10 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
     <button role="tab" id="tab-collection" aria-selected="true" data-tab="collection">Collection<span class="n" id="n-collection"></span></button>
     <button role="tab" id="tab-wishlist" aria-selected="false" data-tab="wishlist">Wishlist<span class="n" id="n-wishlist"></span></button>
   </div>
+  <button class="btn pickbtn" id="pickBtn" hidden>
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><g fill="currentColor"><circle cx="6.5" cy="6.5" r="1.6"/><circle cx="13.5" cy="6.5" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="6.5" cy="13.5" r="1.6"/><circle cx="13.5" cy="13.5" r="1.6"/></g></svg>
+    What should I watch?
+  </button>
   <div id="notes"></div>
   <div class="toolbar">
     <input class="search" id="q" type="search" placeholder="Search titles, actors, directors" autocomplete="off">
@@ -201,7 +214,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "13";
+const APP_VERSION = "14";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" }, digital: { label: "Digital Code", short: "Digital" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd", "digital"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -291,6 +304,7 @@ function render() {
   const c = S.collection, w = S.wishlist;
   $("n-collection").textContent = S.ready ? c.length : ""; $("n-wishlist").textContent = S.ready ? w.length : "";
   for (const b of $("tabs").querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.tab === S.tab));
+  $("pickBtn").hidden = !(S.ready && S.tab === "collection" && c.length > 0);
 
   const st = $("stats"); st.textContent = "";
   if (S.ready) {
@@ -1328,6 +1342,67 @@ async function importBackup(file) {
     await loadAll(); closeSheet(); toast(`Restored ${n} ${n === 1 ? "movie" : "movies"}.`);
   } catch (e) { toast("That file isn't a Movie Shelf backup."); }
 }
+/* ---------- "What should I watch?": a random pick from the collection ---------- */
+const TIME_OPTS = [["any", "Any length"], ["90", "Under 90 min"], ["120", "Under 2 hours"], ["150", "Under 2½ hours"]];
+const COLOR_OPTS = [["any", "Color or B&W"], ["color", "Color"], ["bw", "Black & white"]];
+let recentPicks = [];
+function openPicker() {
+  openSheet((s) => {
+    const st = { time: S.settings.pickTime || "any", color: S.settings.pickColor || "any" };
+    const card = el("div", {}); const countLine = el("p", { class: "hint" });
+    const pool = () => S.collection.filter((m) => {
+      if (st.time !== "any" && !(m.runtime && m.runtime < +st.time)) return false;
+      if (st.color === "bw" && m.color !== "bw" && m.color !== "mixed") return false;
+      if (st.color === "color" && m.color !== "color" && m.color !== "mixed") return false;
+      return true;
+    });
+    const unknown = () => {
+      const notes = [];
+      if (st.time !== "any") { const n = S.collection.filter((m) => !m.runtime).length; if (n) notes.push(`${n} without a runtime`); }
+      if (st.color !== "any") { const n = S.collection.filter((m) => !m.color).length; if (n) notes.push(`${n} without color set`); }
+      return notes.length ? ` (left out: ${notes.join(", ")}. Settings → Fill in missing details can add these.)` : "";
+    };
+    const updateCount = () => { const n = pool().length; countLine.textContent = `${n} of ${S.collection.length} ${S.collection.length === 1 ? "movie matches" : "movies match"}.` + unknown(); pickBtn.disabled = !n; };
+    const seg = (opts, key, label) => {
+      const wrap = el("div", { class: "seg", role: "group", "aria-label": label });
+      for (const [v, t] of opts) {
+        const b = el("button", { type: "button", class: "chip", "aria-pressed": String(st[key] === v), onclick: () => {
+          st[key] = v; setSetting(key === "time" ? "pickTime" : "pickColor", v);
+          for (const c of wrap.querySelectorAll(".chip")) c.setAttribute("aria-pressed", String(c === b)); updateCount();
+        } }, t);
+        wrap.append(b);
+      }
+      return el("div", { class: "field" }, el("span", { class: "lbl", text: label }), wrap);
+    };
+    function show(m) {
+      card.textContent = "";
+      const f = fmtList(m.formats);
+      const line1 = [m.year, fmtRuntime(m.runtime), m.color === "bw" ? "Black & white" : m.color === "mixed" ? "Color and B&W" : null].filter(Boolean).join(" · ");
+      const c = el("div", { class: "pickcard flash" },
+        el("div", { class: "small", text: "Tonight's pick" }),
+        el("div", { class: "pt", text: m.title }),
+        line1 ? el("div", { class: "sub", text: line1 }) : null,
+        m.director ? el("div", { class: "sub", text: "Directed by " + m.director }) : null,
+        m.cast && m.cast.length ? el("div", { class: "sub", text: "With " + m.cast.slice(0, 3).join(", ") }) : null,
+        f.length || m.edition ? el("div", { class: "row" }, f.map((k) => el("span", { class: "fmt " + k, text: FORMATS[k].short })), m.edition ? el("span", { class: "sub", text: m.edition }) : null) : null);
+      card.append(c);
+      pickBtn.textContent = "Pick another";
+    }
+    const pickBtn = el("button", { class: "btn primary", type: "button", onclick: () => {
+      const p = pool(); if (!p.length) return;
+      // avoid repeating the last few picks when there's enough to choose from
+      const fresh = p.filter((m) => !recentPicks.includes(m.id)); const from = fresh.length ? fresh : p;
+      const m = from[Math.floor(Math.random() * from.length)];
+      recentPicks = [m.id, ...recentPicks.filter((x) => x !== m.id)].slice(0, Math.max(0, Math.min(5, p.length - 1)));
+      show(m);
+    } }, "Pick a movie");
+    s.append(sheetHead("What should I watch?"),
+      seg(TIME_OPTS, "time", "Time you have"), seg(COLOR_OPTS, "color", "Color"),
+      countLine, card, el("div", { class: "actions" }, pickBtn));
+    updateCount();
+  });
+}
+
 function openSettings() {
   openSheet((s) => {
     const listName = el("input", { id: "set-name", type: "text", value: S.settings.listName || "", placeholder: "e.g. Sam's movie wishlist" });
@@ -1420,6 +1495,7 @@ $("sort").addEventListener("change", (e) => { S.sort = e.target.value; render();
 $("scanBtn").addEventListener("click", openScan);
 $("addBtn").addEventListener("click", openTyped);
 $("setBtn").addEventListener("click", openSettings);
+$("pickBtn").addEventListener("click", openPicker);
 document.title = APP_NAME; $("h1").textContent = APP_NAME;
 render();
 showSharedView();

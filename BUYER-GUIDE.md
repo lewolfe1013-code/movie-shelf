@@ -25,6 +25,10 @@ Front cover and spine photos help when the title is in plain lettering. Stylized
 
 If you scan something you already own, the app tells you, which is handy in a store. You can also tap **Type it** to add a movie by hand.
 
+## Can't decide what to watch?
+
+Tap **What should I watch?** on the Collection tab for a random pick from your movies. Limit it to the time you have and to color or black-and-white films, then tap **Pick another** until something sounds right.
+
 ## Share your wishlist
 
 Open the **Wishlist** tab and tap **Share wishlist link**, then send it by text, email or any app. The link opens as a list people can sort, filter and search, with your Must haves at the top. They don't need the app or an account, and your private notes aren't included. The link shows the list as it was when you shared it, so send a new one after you add movies. **Preview what they'll see** shows you the page first.

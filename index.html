@@ -229,7 +229,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "20";
+const APP_VERSION = "21";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" }, digital: { label: "Digital Code", short: "Digital" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd", "digital"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -741,6 +741,13 @@ function enhanced(canvas, max) {
   for (let i = 0; i < d.length; i += 4) { const v = Math.max(0, Math.min(255, ((d[i] - lo) * 255) / span)); d[i] = d[i + 1] = d[i + 2] = v; }
   x.putImageData(img, 0, 0); return c;
 }
+/* Light letters on a dark or colored panel (white blurb on red): flip so the reader sees dark text on light. */
+function invertedEnh(canvas, max) {
+  const c = enhanced(canvas, max); const x = c.getContext("2d", { willReadFrequently: true });
+  const img = x.getImageData(0, 0, c.width, c.height); const d = img.data;
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = 255 - d[i];
+  x.putImageData(img, 0, 0); return c;
+}
 /* Titles often sit on two lines ("REAR" / "WINDOW"). Join lines of similar height that sit right on top of each other. */
 function stackedTitles(data, imgH) {
   const ls = (data.lines || []).map((l) => ({ t: cleanLine(l.text || "").replace(/[^\p{L}\p{N}'’&:!?\- ]/gu, "").trim(), c: l.confidence || 0, x0: l.bbox.x0, x1: l.bbox.x1, y0: l.bbox.y0, y1: l.bbox.y1, h: l.bbox.y1 - l.bbox.y0 }))
@@ -958,7 +965,7 @@ async function classifyPhrase(phrase) {
       for (const id of qids) {
         const L = lab[id] || {}; const nl = norm(L.label);
         if (!nl || !words.every((w) => nl.split(" ").includes(w))) continue;
-        films.push({ id, label: L.label || id, desc: L.desc || "", year: yearOf(L.desc), exact: nl.split(" ").filter((w) => w.length > 2).length <= words.length + 1 });
+        films.push({ id, label: L.label || id, desc: L.desc || "", year: yearOf(L.desc), exact: !/\d/.test(nl.replace(/\d{4}/g, "")) === !/\d/.test(norm(phrase).replace(/\d{4}/g, "")) && nl.split(" ").filter((w) => w.length > 2 || /\d/.test(w)).length <= words.length + 1 });
       }
     } catch (e) {}
   }
@@ -1038,7 +1045,7 @@ async function filmDetails(id, hints) {
 /* Capitalized two- and three-word phrases in running text ("Gary Cooper", "Grace Kelly", "High Noon"),
    most frequent first. Back-cover blurbs name the stars and the title in readable type even when the
    title art and the narrow credits block can't be read. */
-const PHRASE_STOP = new Set("the a an and or of in on at to for by with from his her its their this that these is was won best actor actress director academy award awards oscar oscars original song score editing radio broadcast special features feature featurette featurettes digital audio dolby closed captioned subtitles english spanish french disc one two widescreen full screen version run time not rated rights reserved entertainment pictures inc distributed proof purchase american cinema classic collection collector's edition ultimate making behind inside documentary commentary all graphic design motion picture arts sciences avenue street boulevard road printed trademark trademarks registered laboratories california santa monica usa u.s.a lionsgate republic paramount universal warner columbia sony disney fox mgm studios home video company corporation llc ltd www com restored mono stereo combo pack diamond anniversary blu-ray bluray dvd surround master sing-along lyrics bonus widescreen enhanced tvs subtitles sdh holiday moments photo galleries theatrical trailer trailers".split(" "));
+const PHRASE_STOP = new Set("the a an and or of in on at to for by with from his her its their this that these is was won best actor actress director academy award awards oscar oscars original song score editing radio broadcast special features feature featurette featurettes digital audio dolby closed captioned subtitles english spanish french disc one two widescreen full screen version run time not rated rights reserved entertainment pictures inc distributed proof purchase american cinema classic collection collector's edition ultimate making behind inside documentary commentary all graphic design motion picture arts sciences avenue street boulevard road printed trademark trademarks registered laboratories california monica usa u.s.a lionsgate republic paramount universal warner columbia sony disney fox mgm studios home video company corporation llc ltd www com restored mono stereo combo pack diamond anniversary blu-ray bluray dvd surround master sing-along lyrics bonus widescreen enhanced tvs subtitles sdh holiday moments photo galleries theatrical trailer trailers anywhere included definition tracks mastered digitally internet connection buena vista redemption rewards eligible".split(" "));
 function extractPhrases(...texts) {
   // Each reading pass sees the same page, so a phrase's count is the most times any one pass saw it.
   const per = texts.map((t) => phraseCounts(t)); const counts = new Map();
@@ -1048,7 +1055,14 @@ function extractPhrases(...texts) {
   return keep.sort((a, b) => b.score - a.score).slice(0, 12);
 }
 function phraseCounts(text) {
-  const counts = new Map();
+  const counts = new Map(); const raw = String(text || "");
+  // Quoted lines on a case are usually extras or review blurbs ("So You Wanna Be An Elf?"); names in parentheses are usually the cast ("(Tim Allen)").
+  const quoted = [], paren = [];
+  const rest = raw.replace(/[“"]([^”"\n]{2,80})[”"]/g, (m, q) => { quoted.push(q); return " | "; }).replace(/\(([^()\n]{3,40})\)/g, (m, q) => { paren.push(q); return " | "; });
+  phraseCountsInto(counts, rest, 1); phraseCountsInto(counts, quoted.join("\n"), 0.5); phraseCountsInto(counts, paren.join("\n"), 1.5);
+  return counts;
+}
+function phraseCountsInto(counts, text, mul) {
   // Break at line ends and sentence punctuation so phrases never run across sentences ("Grace Kelly. High Noon").
   const segs = String(text || "").replace(/[“”"®™†*]/g, " ").replace(/\s[o©·]\s/g, " | ").split(/[\n.,;:!?()\[\]—–|•«»=+©·]+/);
   for (const seg of segs) {
@@ -1066,7 +1080,7 @@ function phraseCounts(text) {
       if (!caps) continue;
       if (w.some((x) => !SMALLW.test(x) && PHRASE_STOP.has(x.toLowerCase()))) continue;
       // Mixed-case phrases come from blurbs and are usually read correctly; all-caps runs are often misread credits.
-      const ph = titleCase(w.join(" ")); const wt = /\p{Ll}/u.test(w.join("")) ? 1 : 0.4;
+      const ph = titleCase(w.join(" ")); const wt = (/\p{Ll}/u.test(w.join("")) ? 1 : 0.4) * mul;
       const c = counts.get(ph) || { n: 0, w: 0, len: n }; c.n += 1; c.w = Math.max(c.w, wt); counts.set(ph, c);
     }
   }
@@ -1214,7 +1228,9 @@ function openReview(seed, decoded, opts) {
         if (!list.length) { setStatus(d.title ? "Couldn't find this movie online. Check the details and fill in anything missing." : "Couldn't work out which movie this is yet."); return "none"; }
         const [top, next] = list;
         const nt = norm(d.title) || (titleHints[0] ? norm(titleHints[0]) : "");
-        const exactOnly = nt && norm(top.label) === nt && !list.slice(1).some((f) => norm(f.label) === nt);
+        const named = new Set(blurbPhrases.filter((x) => x.n >= 2).map((x) => norm(x.p)));
+        const exactOnly = (nt && norm(top.label) === nt && !list.slice(1).some((f) => norm(f.label) === nt))
+          || (!d.title && named.has(norm(top.label)) && !list.slice(1).some((f) => named.has(norm(f.label))));
         const clear = (top.score >= 6 && (!next || top.score - next.score >= 3)) || (exactOnly && (!next || top.score - next.score >= 2));
         if (clear) {
           const det = await filmDetails(top.id, [...d.cast, ...coverNames, ...blurbPhrases.map((x) => x.p)]); if (token !== sheetToken) return "gone";
@@ -1263,11 +1279,11 @@ function openReview(seed, decoded, opts) {
         lists.push(stackedTitles(sparse, hi.height));
         extra += "\n" + (sparse.text || "");
         // Front covers: smaller copies catch big title lettering; contrast-boosted copies catch light-on-color text.
-        const passes = side === "front" ? [() => scaled(canvas, 640, 0), () => scaled(canvas, 420, 0), () => enhanced(canvas, 1600), () => enhanced(canvas, 800)] : [() => enhanced(canvas, 1600)];
+        const passes = side === "front" ? [() => scaled(canvas, 640, 0), () => scaled(canvas, 420, 0), () => enhanced(canvas, 1600), () => enhanced(canvas, 800), () => invertedEnh(canvas, 1000)] : [() => enhanced(canvas, 1600), () => invertedEnh(canvas, 1600)];
         const frontTexts = [];
         for (let i = 0; i < passes.length; i++) {
           const tiny = passes[i]();
-          const big = await ocrCanvas(tiny, prog(0.8 + i * 0.05, 0.05), "11");
+          const big = await ocrCanvas(tiny, prog(0.8 + i * (0.2 / passes.length), 0.2 / passes.length), "11");
           if (token !== sheetToken) return "gone";
           extra += "\n" + (big.text || ""); frontTexts.push(big.text || ""); lists.push(titleLines(big, tiny.height), stackedTitles(big, tiny.height), rowTitles(big, tiny.height));
         }

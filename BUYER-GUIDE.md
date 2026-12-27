@@ -15,10 +15,11 @@ From then on, open Movie Shelf from its Home Screen icon. It works without inter
 
 1. Tap **Scan a movie** and allow the camera.
 2. Hold the barcode inside the box. It scans on its own.
-3. Tap **Spine** and take a photo of the case's spine. Spines use plain lettering, so this is the best way to get the title.
-4. Tap **Back cover** and take a photo. The app reads the runtime, aspect ratio, color, formats and cast off the case.
-5. If the app shows a matching movie under the title, tap it to fill in the year, director, cast, runtime and color.
-6. Check the details, then tap **Add to collection** or **Add to wishlist**.
+3. Tap **Back cover** and take a photo of the whole back. The app reads the description and specs, works out which movie it is, and fills in the title, year, director, cast, runtime, aspect ratio and color.
+4. If it shows a few possible matches under the title instead, tap the right one.
+5. Tap the format if needed, check the details, then tap **Add to collection** or **Add to wishlist**.
+
+Front cover and spine photos help when the title is in plain lettering. Stylized title art often can't be read, so the back cover is the most reliable.
 
 If you scan something you already own, the app tells you, which is handy in a store. You can also tap **Type it** to add a movie by hand.
 

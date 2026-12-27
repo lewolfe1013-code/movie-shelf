@@ -416,7 +416,7 @@ function movieForm(info, kind) {
     try {
       const d = await filmDetails(m.id); if (t !== matchToken) return;
       matchBox.hidden = true; matchBox.textContent = "";
-      if (d) { fill({ ...d, title: null }); if (d.title) { f.title.value = d.title; delete f.title.dataset.auto; } }
+      if (d) { fill({ ...d, title: null }); if (d.title) { f.title.value = d.title; } confirm(); }
       if (onPicked) onPicked(d);
       toast(d ? "Filled in empty fields from Wikidata." : "Couldn't get details for that one.");
     } catch (e) { if (t === matchToken) { matchBox.hidden = true; toast("Couldn't reach Wikidata. Check your connection."); } }
@@ -437,7 +437,8 @@ function movieForm(info, kind) {
     cast: f.cast.value.split(/[,\n]/).map((n) => n.trim()).filter(Boolean).slice(0, 12), notes: f.notes.value.trim() || null,
     priority: f.prio.value, formats: f.formats.get()
   });
-  return { node, read, fill, focus: () => f.title.focus(), showMatches, onPicked: (fn) => { onPicked = fn; } };
+  const confirm = () => { for (const k of Object.keys(f)) if (f[k] && f[k].dataset) delete f[k].dataset.auto; f.formats.dataset.touched = f.formats.get().length ? "1" : ""; if (!f.formats.get().length) delete f.formats.dataset.touched; };
+  return { node, read, fill, confirm, focus: () => f.title.focus(), showMatches, onPicked: (fn) => { onPicked = fn; } };
 }
 
 function clean(d, kind, prev) {
@@ -529,9 +530,18 @@ async function detectNative(src) {
   if (!nativeDetector) return null;
   try { const r = await nativeDetector.detect(src); return r && r.length ? r[0].rawValue : null; } catch (e) { return null; }
 }
+/* A barcode is a small part of a case photo, so if the whole frame doesn't decode, try overlapping sections. */
 async function decodeImageCanvas(canvas) {
   const n = await detectNative(canvas); if (n) return n;
-  return decodeCanvas(zxingReader(), canvas);
+  const reader = zxingReader(); const whole = decodeCanvas(reader, canvas); if (whole) return whole;
+  const W = canvas.width, H = canvas.height; const tiles = [];
+  for (const [fx, fy, fw, fh] of [[0.5, 0, 0.5, 0.5], [0, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.25, 0, 0.5, 0.5], [0.25, 0.5, 0.5, 0.5], [0.25, 0.25, 0.5, 0.5], [0, 0.25, 1, 0.5]]) tiles.push([fx * W, fy * H, fw * W, fh * H]);
+  for (const [x, y, w, h] of tiles) {
+    const c = document.createElement("canvas"); c.width = Math.round(w); c.height = Math.round(h);
+    c.getContext("2d", { willReadFrequently: true }).drawImage(canvas, x, y, w, h, 0, 0, c.width, c.height);
+    const r = decodeCanvas(reader, c); if (r) return r;
+  }
+  return null;
 }
 
 function openScan() {
@@ -664,9 +674,15 @@ function titleLines(data, imgH, opts) {
     if (conf < 55 || letters < 3 || t.length > 60) continue;
     if (/^[\d\s\-.]+$/.test(t)) continue;
     const h = (l.bbox.y1 - l.bbox.y0) / imgH;
-    out.push({ title: titleCase(t), score: (opts && opts.spine ? letters : h * 100) * (conf / 100) });
+    out.push({ title: titleCase(t), conf, score: (opts && opts.spine ? letters : h * 100) * (conf / 100) });
   }
   return out.sort((a, b) => b.score - a.score);
+}
+/* A title choice worth showing: several words read fairly confidently, or one long word read very confidently. */
+function goodChoice(c) {
+  const words = c.title.split(" ").filter((w) => w.replace(/[^a-z]/gi, "").length >= 2 && /[aeiouy]/i.test(w));
+  if (!words.length || /'s$/i.test(c.title) && words.length === 1) return false;
+  return words.length >= 2 ? (c.conf || 0) >= 70 : (c.conf || 0) >= 85 && words[0].length >= 5;
 }
 function mergeCandidates(lists) {
   const seen = new Map();
@@ -686,7 +702,13 @@ function spineTitle(data) {
     const glue = prev && Math.abs(w.y0 - prev.y0) < maxH * 0.6 && (w.x0 - prev.x1) < maxH * 0.5 && (w.t.length <= 2 || prev.t.length <= 2);
     out += (prev && !glue ? " " : "") + w.t; prev = w;
   }
-  out = out.split(" ").map(fixWord).join(" ").trim(); return out.replace(/[^a-z]/gi, "").length >= 2 ? titleCase(out.toUpperCase() === out ? out : out) : null;
+  out = out.split(" ").map(fixWord).join(" ").trim();
+  // Only trust a spine reading that looks like real words read with confidence.
+  const avg = big.reduce((a, w) => a + w.c, 0) / Math.max(1, big.length);
+  const parts = out.split(" ").filter(Boolean);
+  const realish = (t) => /^\d+$/.test(t) || (/[aeiouy]/i.test(t) && t.replace(/[^a-z]/gi, "").length >= 2);
+  if (avg < 80 || parts.filter(realish).length < parts.length) return null;
+  return out.replace(/[^a-z]/gi, "").length >= 2 ? titleCase(out.toUpperCase() === out ? out : out) : null;
 }
 
 /* A spine is printed in plain lettering, so it's the most reliable place to read a title.
@@ -714,7 +736,7 @@ function namesAfter(text, keyword, maxNames) {
     const end = /[,;]$/.test(raw); raw = raw.replace(/[,;]+$/, "");
     if (raw === "," || raw === "") { flush(); continue; }
     if (/^(and|&)$/i.test(raw)) { flush(); continue; }
-    if (STOP.has(raw.toLowerCase()) || !/^[\p{L}][\p{L}.'’\-]*$/u.test(raw)) { flush(); if (names.length) break; else continue; }
+    if (STOP.has(raw.toLowerCase()) || !/^\p{Lu}[\p{L}.'’\-]*$/u.test(raw)) { flush(); break; }
     cur.push(raw); if (cur.length === 4) flush();
     if (end) flush();
     if (names.length >= maxNames) break;
@@ -749,14 +771,15 @@ function parseCaseText(text) {
   if (/\bdvd\b/i.test(flat)) f.push("dvd");
   if (f.length) out.formats = f;
   // edition
-  const ed = flat.match(/\b(steelbook|criterion collection|collector'?s ed[a-z]*|ultimate collector'?s|limited edition|special edition|\d{2}(?:th|st|nd|rd) anniversary(?: edition)?|director'?s cut|extended edition|ultimate edition)\b/i);
-  if (ed) out.edition = titleCase(ed[1].toUpperCase().replace(/ED[A-Z]*$/, "EDITION").replace(/COLLECTOR'?S$/, "COLLECTOR'S EDITION"));
+  const ed = flat.match(/\b(steelbook|criterion collection|(?:co)?llector'?s ed[a-z]*|ultimate collector'?s|limited edition|special edition|\d{2}(?:th|st|nd|rd) anniversary(?: edition)?|director'?s cut|extended edition|ultimate edition)\b/i);
+  if (ed) out.edition = titleCase(ed[1].toUpperCase().replace(/^LLECTOR/, "COLLECTOR").replace(/ED[A-Z]*$/, "EDITION").replace(/COLLECTOR'?S$/, "COLLECTOR'S EDITION"));
   // people (from the credits block)
   const dir = namesAfter(t, "directed\\s+by", 2); if (dir.length) out.director = dir.join(" & ");
   const cast = namesAfter(t, "starring", 8); if (cast.length) out.cast = cast;
   // year: earliest copyright year is usually the film's
+  const spec = flat.match(/\b((?:19|20)\d{2})\s*[^a-z0-9]{0,4}\s*(?:b\s*&\s*w|black\s*(?:&|and)\s*white|colou?r)\b/i);
   const yrs = [...flat.matchAll(/(?:©|\(c\)|copyright)\s*(\d{4})/gi)].map((m) => +m[1]).filter((y) => y >= 1900 && y <= new Date().getFullYear());
-  if (yrs.length) out.year = Math.min(...yrs);
+  if (spec) out.year = +spec[1]; else if (yrs.length) out.year = Math.min(...yrs);
   // barcode digits printed under the bars
   const up = flat.match(/\b(\d)\s?(\d{5})\s?(\d{5})\s?(\d)\b/); if (up) out.upcText = up.slice(1).join("");
   return out;
@@ -806,6 +829,9 @@ async function filmsWithPeople(people) {
   const ids = [];
   for (const p of people.slice(0, 3)) { const id = await findPerson(p.name); if (id) ids.push(`haswbstatement:${p.role === "director" ? "P57" : "P161"}=${id}`); }
   if (ids.length < (people.length > 1 ? 2 : 1)) return [];
+  return filmsByIds(ids);
+}
+async function filmsByIds(ids) {
   const j = await wdGet({ action: "query", list: "search", srsearch: ids.join(" ") + " haswbstatement:" + WD_FILM_TYPES, srnamespace: "0", srlimit: "8" });
   const qids = (j.query && j.query.search || []).map((r) => r.title).filter((t) => /^Q\d+$/.test(t));
   const lab = await labelsFor(qids);
@@ -835,10 +861,42 @@ async function filmDetails(id) {
     color: bw && col ? "mixed" : bw ? "bw" : col ? "color" : null,
     director: dirIds.map(name).filter(Boolean).join(" & ") || null, cast: castIds.map(name).filter(Boolean) };
 }
+/* Capitalized two- and three-word phrases in running text ("Gary Cooper", "Grace Kelly", "High Noon"),
+   most frequent first. Back-cover blurbs name the stars and the title in readable type even when the
+   title art and the narrow credits block can't be read. */
+const PHRASE_STOP = new Set("the a an and or of in on at to for by with from his her its their this that these is was won best actor actress director academy award awards oscar oscars original song score editing radio broadcast special features feature featurette featurettes digital audio dolby closed captioned subtitles english spanish french disc one two widescreen full screen version run time not rated rights reserved entertainment pictures inc distributed proof purchase american cinema classic collection collector's edition ultimate making behind inside documentary commentary all graphic design motion picture arts sciences avenue street boulevard road printed trademark trademarks registered laboratories california santa monica usa u.s.a lionsgate republic paramount universal warner columbia sony disney fox mgm studios home video company corporation llc ltd www com".split(" "));
+function extractPhrases(...texts) {
+  // Each reading pass sees the same page, so a phrase's count is the most times any one pass saw it.
+  const per = texts.map((t) => phraseCounts(t)); const counts = new Map();
+  for (const m of per) for (const [k, c] of m) { const p = counts.get(k); if (!p || c.n > p.n) counts.set(k, c); }
+  const list = [...counts.entries()].map(([p, c]) => ({ p, n: c.n, score: c.n * c.w + (c.len === 2 ? 0.25 : 0), len: c.len }));
+  const keep = list.filter((a) => a.len === 2 || !list.some((b) => b.len === 2 && a.p.includes(b.p) && b.n >= a.n));
+  return keep.sort((a, b) => b.score - a.score).slice(0, 10);
+}
+function phraseCounts(text) {
+  const counts = new Map();
+  // Break at line ends and sentence punctuation so phrases never run across sentences ("Grace Kelly. High Noon").
+  const segs = String(text || "").replace(/[“”"«»®™†*]/g, " ").split(/[\n.,;:!?()\[\]—–|•«»=+]+/);
+  for (const seg of segs) {
+    const toks = seg.split(/\s+/).map((x) => x.replace(/^['’\-]+|['’\-]+$/g, "")).filter(Boolean);
+    for (let n = 3; n >= 2; n--) for (let i = 0; i + n <= toks.length; i++) {
+      const w = toks.slice(i, i + n);
+      const caps = w.every((x) => /^[A-Z][a-z'’\-]{1,}$/.test(x)) || w.every((x) => /^[A-Z][A-Z'’\-]{2,}$/.test(x));
+      if (!caps) continue;
+      if (w.some((x) => PHRASE_STOP.has(x.toLowerCase()))) continue;
+      // Mixed-case phrases come from blurbs and are usually read correctly; all-caps runs are often misread credits.
+      const ph = titleCase(w.join(" ")); const wt = /[a-z]/.test(w.join("")) ? 1 : 0.4;
+      const c = counts.get(ph) || { n: 0, w: 0, len: n }; c.n += 1; c.w = Math.max(c.w, wt); counts.set(ph, c);
+    }
+  }
+  return counts;
+}
+async function mapLimit(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; try { out[k] = await fn(items[k]); } catch (e) { out[k] = null; } } })); return out; }
+
 const looksLikeName = (t) => /^[A-Z][a-zA-Z.'’\-]+(?: [A-Z][a-zA-Z.'’\-]+){1,2}$/.test(t) && !NOISE.test(t);
 /* Best guesses for which film this is, using whatever we know: title, year, director, cast, names seen on the cover. */
-async function identifyFilm({ title, year, director, cast, names }) {
-  const byId = new Map();
+async function identifyFilm({ title, year, director, cast, names, phrases }) {
+  const byId = new Map(); const nt0 = norm(title);
   const add = (list, w) => { for (const f of list) { const p = byId.get(f.id); if (p) p.score += w; else byId.set(f.id, { ...f, score: w }); } };
   const people = [];
   if (director) for (const d of director.split(/\s*&\s*/).slice(0, 1)) people.push({ name: d, role: "director" });
@@ -849,10 +907,23 @@ async function identifyFilm({ title, year, director, cast, names }) {
   if (people.length >= 2) jobs.push(filmsWithPeople(people.slice(0, 2)).then((l) => add(l, 3)));
   else if (people.length === 1 && !title) jobs.push(filmsWithPeople(people).then((l) => add(l, 1)));
   if (coverNames.length >= 2) jobs.push(filmsWithPeople(coverNames.map((n) => ({ name: n, role: "cast" }))).then((l) => add(l, 3)));
+  // phrases from blurbs: each one is either a person (actor/director) or possibly the title
+  const ph = (phrases || []).map((x) => x.p).filter((p) => !nt0 || norm(p) !== nt0).slice(0, 7);
+  if (ph.length) jobs.push((async () => {
+    const res = await mapLimit(ph, 3, async (p) => ({ p, person: await findPerson(p) }));
+    const persons = res.filter((r) => r && r.person).map((r) => r.person);
+    const others = res.filter((r) => r && !r.person).map((r) => r.p);
+    const sub = [];
+    for (let i = 0; i < persons.length && i < 3; i++) for (let j = i + 1; j < persons.length && j < 3; j++)
+      sub.push(filmsByIds([`haswbstatement:P161=${persons[i]}`, `haswbstatement:P161=${persons[j]}`]).then((l) => add(l, 3)));
+    for (const o of others.slice(0, 3)) sub.push(searchFilms(o).then((l) => add(l.slice(0, 5), 1.5)));
+    await Promise.allSettled(sub);
+  })());
   await Promise.allSettled(jobs);
-  const nt = norm(title);
+  const nt = norm(title); const phn = new Set((phrases || []).map((x) => norm(x.p)));
   for (const f of byId.values()) {
     if (nt && norm(f.label) === nt) f.score += 2;
+    if (phn.has(norm(f.label))) f.score += 2;
     if (year && f.year) f.score += Math.abs(f.year - year) <= 1 ? 2 : -1;
   }
   return [...byId.values()].sort((a, b) => b.score - a.score).slice(0, 5);
@@ -919,16 +990,34 @@ function openReview(seed, decoded, firstPhoto) {
     };
     const statusLine = el("div", { class: "status" }); const thumbs = el("div", { class: "thumbs" });
     const setStatus = (txt, spinning) => { statusLine.textContent = ""; if (!txt) return; if (spinning) statusLine.append(el("div", { class: "spin" })); statusLine.append(el("span", { text: txt })); };
-    const photos = []; let queue = Promise.resolve(); let coverNames = [];
+    const photos = []; let queue = Promise.resolve(); let coverNames = []; let blurbPhrases = [];
     form.onPicked(() => { refreshMatches(); choices.textContent = ""; setStatus("Filled in from Wikidata. Check it over."); });
     async function lookup() {
       if (!lookupOn() || token !== sheetToken) return;
       const d = form.read();
-      if (!d.title && !(d.cast.length >= 2) && !(d.director && d.cast.length) && coverNames.length < 2) return;
+      if (!d.title && !(d.cast.length >= 2) && !(d.director && d.cast.length) && coverNames.length < 2 && !blurbPhrases.length) return;
+      setStatus("Looking up the movie…", true);
       try {
-        const list = await identifyFilm({ title: d.title, year: d.year, director: d.director, cast: d.cast, names: coverNames });
-        if (token === sheetToken && list.length) { form.showMatches(list, "Is it one of these? Tap to fill in the details (from Wikidata)"); setStatus(list.length === 1 ? "Found a match. Tap it under the title to fill in the details." : "Found possible matches. Tap the right one under the title."); }
-      } catch (e) {}
+        const list = await identifyFilm({ title: d.title, year: d.year, director: d.director, cast: d.cast, names: coverNames, phrases: blurbPhrases });
+        if (token !== sheetToken) return;
+        if (!list.length) { setStatus(d.title ? "Couldn't find this movie online. Check the details and fill in anything missing." : "Couldn't work out which movie this is. Type the title and pick from the matches."); return; }
+        const [top, next] = list;
+        const nt = norm(d.title);
+        const exactOnly = nt && norm(top.label) === nt && !list.slice(1).some((f) => norm(f.label) === nt);
+        const clear = (top.score >= 6 && (!next || top.score - next.score >= 3)) || (exactOnly && (!next || top.score - next.score >= 2));
+        if (clear) {
+          const det = await filmDetails(top.id); if (token !== sheetToken) return;
+          if (det) {
+            form.fill(det); form.confirm();
+            refreshMatches(); choices.textContent = "";
+            form.showMatches(list.slice(1), `Filled in as ${det.title}${det.year ? " (" + det.year + ")" : ""}. Not right? Tap the correct one:`);
+            setStatus(`Found it: ${det.title}${det.year ? " (" + det.year + ")" : ""}. Check the details, then add it.`);
+            return;
+          }
+        }
+        form.showMatches(list, "Is it one of these? Tap to fill in the details (from Wikidata)");
+        setStatus(list.length === 1 ? "Found a possible match. Tap it under the title to fill in the details." : "Found possible matches. Tap the right one under the title.");
+      } catch (e) { if (token === sheetToken) setStatus("Couldn't reach the movie database. Check your connection, or fill in the details yourself."); }
     }
     const choices = el("div", { style: "display:flex;flex-direction:column;gap:6px" });
     function showChoices(cands, prompt) {
@@ -961,14 +1050,13 @@ function openReview(seed, decoded, firstPhoto) {
             else if (/load|initializ/i.test(m.status || "")) setStatus("Getting the text reader ready (first time only)…", true);
           });
           if (token !== sheetToken) return;
-          const cands = best ? titleLines(best.data, best.h, { spine: true }) : [];
           const st = best ? spineTitle(best.data) : null;
-          if (st) { const k = norm(st); const rest = cands.filter((c) => norm(c.title) !== k); cands.length = 0; cands.push({ title: st, score: 1e9 }, ...rest); }
+          const cands = st ? [{ title: st, score: 1e9 }] : [];
           const parsed = best ? parseCaseText(best.data.text || "") : {};
           delete parsed.year; delete parsed.cast; delete parsed.director;
           if (cands[0]) parsed.title = cands[0].title;
-          form.fill(parsed); refreshMatches(); showChoices(cands.slice(1, 4), "Not right? Tap the title:"); lookup();
-          setStatus(cands[0] ? "Read the title from the spine. Check it over." : "Couldn't read the spine. Try again closer up with even light, or type the title.");
+          form.fill(parsed); refreshMatches(); lookup();
+          setStatus(cands[0] ? "Read the title from the spine. Check it over." : "Couldn't read the spine's lettering. Take a photo of the back cover instead, or type the title.");
           return;
         }
         // Two passes: full size catches the small print, a small copy catches big headline lettering (the title).
@@ -977,10 +1065,14 @@ function openReview(seed, decoded, firstPhoto) {
           if (m.status === "recognizing text") setStatus(`Reading the ${label}… ${Math.round((base + (m.progress || 0) * span) * 100)}%`, true);
           else if (/load|initializ/i.test(m.status || "")) setStatus("Getting the text reader ready (first time only)…", true);
         };
-        const data = await ocrCanvas(canvas, prog(0, 0.8));
+        const data = await ocrCanvas(canvas, prog(0, 0.45));
         if (token !== sheetToken) return;
         const lists = [titleLines(data, canvas.height)]; let extra = "";
-        const sizes = [640, 420];
+        // Sparse-text pass finds blurbs and captions that the page-layout pass skips.
+        const sparse = await ocrCanvas(canvas, prog(0.45, 0.35), "11");
+        if (token !== sheetToken) return;
+        extra += "\n" + (sparse.text || "");
+        const sizes = side === "front" ? [640, 420] : [];
         for (let i = 0; i < sizes.length; i++) {
           const tiny = scaled(canvas, sizes[i], 0);
           const big = await ocrCanvas(tiny, prog(0.8 + i * 0.1, 0.1), "11");
@@ -988,15 +1080,21 @@ function openReview(seed, decoded, firstPhoto) {
           extra += "\n" + (big.text || ""); lists.push(titleLines(big, tiny.height));
         }
         const parsed = parseCaseText((data.text || "") + extra);
+        const phr = extractPhrases(data.text || "", sparse.text || "");
+        const merged = new Map(blurbPhrases.map((x) => [x.p, x.n])); for (const x of phr) merged.set(x.p, (merged.get(x.p) || 0) + x.n);
+        blurbPhrases = [...merged.entries()].map(([p, n]) => ({ p, n })).sort((a, b) => b.n - a.n).slice(0, 8);
         // Cover lettering is often too stylized to read, and the biggest clean words are often the stars' names,
         // so a cover never sets the title by itself: it offers what it found and the person taps the right one.
-        const cands = mergeCandidates(lists).slice(0, 5);
+        const cands = mergeCandidates(lists).filter(goodChoice).slice(0, 5);
         coverNames = [...new Set([...coverNames, ...mergeCandidates(lists).map((c) => c.title).filter(looksLikeName)])];
         if (!form.read().title) showChoices(cands, cands.length ? "Is the title one of these? Tap it, or type it in." : "");
         if (!form.read().upc && parsed.upcText) parsed.upc = parsed.upcText;
-        form.fill(parsed); refreshMatches(); lookup();
+        form.fill(parsed); refreshMatches();
         const got = ["runtime", "aspect", "color", "director", "cast", "formats"].filter((k) => parsed[k] && (!Array.isArray(parsed[k]) || parsed[k].length));
-        setStatus(got.length || cands.length ? (form.read().title ? "Filled in what the case shows. Check it over." : "Filled in what the case shows. For the title, tap a choice, take a photo of the spine, or type it.") : "Couldn't read much from that photo. Try again with more light and the case filling the frame, or type the details.");
+        setStatus(form.read().title ? "Filled in what the case shows. Check it over." :
+          side === "front" ? "Cover titles are often too stylized to read. Take a photo of the back cover and the app can find the movie from its description." :
+          got.length || cands.length ? "Filled in what the case shows. For the title, tap a choice or type it." : "Couldn't read much from that photo. Try again with more light and the case filling the frame, or type the details.");
+        await lookup();
       } catch (e) { setStatus("The text reader didn't start. Type the details, or try again."); }
     }
     const pick = (side, label, sub) => {
@@ -1007,13 +1105,13 @@ function openReview(seed, decoded, firstPhoto) {
     const head = decoded ? `Barcode ${normUpc(decoded)}` : "No barcode yet";
     s.append(sheetHead("Add a movie"), el("p", { class: "hint", text: head }), banners,
       el("h3", { text: "Read the details from the case" }),
-      el("div", { class: "photos" }, pick("spine", "Spine", "Best for the title"), pick("back", "Back cover", "Runtime, aspect ratio, cast"), pick("front", "Front cover", "Title choices, format")),
+      el("div", { class: "photos" }, pick("back", "Back cover", "Best: finds the movie"), pick("front", "Front cover", "Title, stars, format"), pick("spine", "Spine", "Title, if it's plain")),
       statusLine, choices, thumbs,
       el("h3", { text: "Details" }), form.node, add.node,
       el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: openScan }, "Scan another")));
     refreshMatches();
     if (decoded && findMatches({ upc: decoded }).owned.length) setStatus("This barcode is already on your shelf.");
-    else setStatus(aiReady() ? "Take a photo of the case and AI fills in the rest." : "Photograph the spine for the title, then the back cover for runtime, aspect ratio, color and cast.");
+    else setStatus(aiReady() ? "Take a photo of the case and AI fills in the rest." : "Take a photo of the back cover. The app reads the blurb and specs and looks up the movie.");
     if (firstPhoto) queue = queue.then(() => processPhoto(firstPhoto, "back")).catch(() => {});
   });
 }

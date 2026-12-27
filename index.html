@@ -197,7 +197,7 @@ textarea.copy { width: 100%; min-height: 160px; padding: 10px; border: 1px solid
 <script>
 "use strict";
 const APP_NAME = "Movie Shelf";
-const APP_VERSION = "11";
+const APP_VERSION = "12";
 const FORMATS = { uhd: { label: "4K UHD", short: "4K" }, bluray: { label: "Blu-ray", short: "Blu-ray" }, dvd: { label: "DVD", short: "DVD" }, digital: { label: "Digital Code", short: "Digital" } };
 const FMT_ORDER = ["uhd", "bluray", "dvd", "digital"];
 const COLOR_LABEL = { color: "Color", bw: "Black & white", mixed: "Color and B&W" };
@@ -292,10 +292,10 @@ function render() {
   if (S.ready) {
     const count = (k) => c.filter((m) => (m.formats || []).includes(k)).length;
     const mins = c.reduce((t, m) => t + (Number(m.runtime) || 0), 0);
-    st.append(el("span", {}, el("b", { text: c.length }), c.length === 1 ? " movie" : " movies"),
+    st.append(...[el("span", {}, el("b", { text: c.length }), c.length === 1 ? " movie" : " movies"),
       el("span", {}, el("b", { text: count("uhd") }), " 4K"), el("span", {}, el("b", { text: count("bluray") }), " Blu-ray"),
       el("span", {}, el("b", { text: count("dvd") }), " DVD"), count("digital") ? el("span", {}, el("b", { text: count("digital") }), " with digital") : null, el("span", {}, el("b", { text: w.length }), " wanted"),
-      mins >= 60 ? el("span", {}, el("b", { text: Math.round(mins / 60).toLocaleString() }), " hours of film") : null);
+      mins >= 60 ? el("span", {}, el("b", { text: Math.round(mins / 60).toLocaleString() }), " hours of film") : null].filter(Boolean));
   }
 
   const notes = $("notes"); notes.textContent = "";
